@@ -1,0 +1,5 @@
+# 旅游掌柜智库前端 pnpm Monorepo 工作区定义（Phase 4）
+# 职责：统一管理共享包（packages/shared）与物理隔离的 C/B 双端应用（apps/c-web、apps/b-admin）
+packages:
+  - 'packages/*'
+  - 'apps/*'

@@ -12,7 +12,7 @@
 | 编排与工具 | LangGraph（主状态机）+ LangChain Core + 官方 Python `mcp` SDK |
 | 异步任务 | Celery 5 + Redis + Celery Beat（强制拆分 `ingest_queue` 与 `maintenance_queue`） |
 | 五库存储 | MySQL 8.0（业务/元数据）、**Milvus 2.5+**（稠密向量 + 原生 BM25 `chinese` 中文分词 + 标量过滤）、Neo4j 5.x（图谱）、MongoDB 7.x（会话记忆/引用快照）、MinIO（原文件/标准 MD/图片） |
-| 前端 | pnpm Monorepo：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Axios；`apps/b-admin` 用 Element Plus + ECharts，`apps/c-web` 用 Vant 4，`packages/shared` 放共享组件与类型；**不引入 TailwindCSS** |
+| 前端 | pnpm Monorepo：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Axios；`apps/b-admin` 用 Element Plus + ECharts，`apps/c-web` 面向 PC 桌面端采用 Element Plus（青绿 `#0f766e` 独立主题与四季代码特效），`packages/shared` 放共享组件与类型；**不引入 TailwindCSS** |
 | 文档转 MD（V1） | **云端 `MinerU` API v4**（PDF、DOCX 直接解析，TXT 封装成临时 DOCX 后提交），已有 Markdown 直接规范化，保留 `DocumentConverter` 抽象接口。格式校验或解析最终失败时，B 端显示「文件格式不对，上传失败」 |
 | 部署 | Docker Compose（五库 + Redis + 应用；业务与 Milvus 共用同一 MinIO 实例、独立 Bucket，均配 `mem_limit` 与 `healthcheck`） |
 
@@ -84,7 +84,7 @@ knowledge_base-1221/
 │   ├── pnpm-workspace.yaml
 │   ├── packages/shared/           # 共享 TS 类型、SSE 客户端、MarkdownRenderer、图片鉴权工具
 │   └── apps/
-│       ├── c-web/                 # M10 C 端前台（Vant 4，构建至 /c/）
+│       ├── c-web/                 # M10 C 端前台（PC 桌面端 Element Plus，构建至 /c/）
 │       └── b-admin/               # M11 B 端后台（Element Plus + ECharts，构建至 /b/）
 └── deploy/                        # docker-compose.yml / nginx/default.conf / .env.example
 ```
@@ -99,7 +99,7 @@ knowledge_base-1221/
 - **全链路追踪**：每次请求生成 `trace_id`，通过上下文变量注入 Loguru 结构化日志、API 响应、LangGraph 节点与 MongoDB `chat_messages`。
 - **清空会话不丢反馈证据**：M06 清空会话仅写 `cleared_at`，不物理删除 `chat_messages`；M08 反馈溯源详情忽略 `cleared_at` 与 `is_deleted`。
 - **优雅降级**：MCP 联网失败时自动降级为知识库/引导回答；Reranker 不可用时保留 RRF 排序，但**禁止硬编码固定命中分（D5）**，须按独立相关性判据（如主路稠密余弦最高分 `>= RERANK_FALLBACK_DENSE_THRESHOLD`）决定是否命中，未通过走未命中分支；Worker 任务支持 3 次指数退避重试并记录 `error_msg`。
-- **前端样式隔离**：`apps/c-web`（Vant 4）与 `apps/b-admin`（Element Plus）独立打包、独立样式与视口配置，禁止全局样式互相污染。
+- **前端样式隔离**：`apps/c-web`（青绿游客主题）与 `apps/b-admin`（深蓝后台主题）独立打包、独立样式作用域，禁止全局样式互相污染。
 
 ## 5. Vibe-Coding 开发与测试纪律
 
