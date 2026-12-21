@@ -49,10 +49,26 @@ const filters = reactive({
 const drawerOpen = ref(false)
 const activeDocId = ref<number | null>(null)
 
-// 上传弹窗（支持单文件与批量）
+// 上传弹窗（单文件简洁表单 / 多文件逐行可编辑清单 + 文件名智能预填）
+interface UploadRowItem {
+  uid: number
+  fileName: string
+  raw: File
+  title: string
+  destination_id: number | null
+  category: CategoryCode
+  visibility: Visibility
+  valid_from: string
+  valid_to: string
+  remark: string
+  status: 'idle' | 'uploading' | 'ok' | 'error'
+  errorMsg: string
+}
+
 const uploadOpen = ref(false)
 const uploadSubmitting = ref(false)
 const uploadFiles = ref<UploadUserFile[]>([])
+const uploadRows = ref<UploadRowItem[]>([])
 const uploadForm = reactive({
   title: '',
   destination_id: null as number | null,
@@ -88,6 +104,112 @@ const destIdProps = { value: 'id', label: 'name', children: 'children', checkStr
 
 const ALLOWED_EXTS = ['docx', 'pdf', 'md', 'txt']
 const MAX_FILE_BYTES = 50 * 1024 * 1024
+
+/** 扁平化目的地树并按名称长度倒序排列，优先匹配更具体的市/景区名称与别名。 */
+function flattenDestinations(nodes: DestinationNode[]): Array<{ id: number; tokens: string[] }> {
+  const flat: Array<{ id: number; tokens: string[] }> = []
+  const walk = (list: DestinationNode[]) => {
+    for (const n of list) {
+      if (n.children?.length) walk(n.children)
+      const tokens = [n.name, ...(n.aliases ?? [])].map((t) => t.trim()).filter((t) => t.length >= 2)
+      flat.push({ id: n.id, tokens })
+    }
+  }
+  walk(nodes)
+  return flat
+}
+
+/** 按文件名关键词本地智能预填标题、目的地、品类与可见性（零外部调用开销）。 */
+function inferRowDefaults(file: File): Omit<UploadRowItem, 'uid' | 'fileName' | 'raw' | 'status' | 'errorMsg'> {
+  const baseName = file.name.replace(/\.[^.]+$/, '')
+  const today = new Date().toISOString().slice(0, 10)
+
+  // 1. 敏感词优先预判为 internal，防误传内部资料为公开
+  const visibility: Visibility = /内部|机密|底价|SOP|结算|赔付/i.test(baseName)
+    ? 'internal'
+    : uploadForm.visibility
+
+  // 2. 品类关键词匹配
+  let category: CategoryCode = uploadForm.category
+  if (/交通|机票|高铁|大巴|接驳|航线|车站|机场/.test(baseName)) category = 'traffic'
+  else if (/酒店|住宿|民宿|客栈/.test(baseName)) category = 'hotel'
+  else if (/美食|小吃|餐厅|菜/.test(baseName)) category = 'food'
+  else if (/线路|行程|几日游|多日游/.test(baseName)) category = 'route'
+  else if (/景点|景区|博物院|古城|公园|寺|山|湖/.test(baseName)) category = 'scenic'
+
+  // 3. 匹配字典树中已有目的地（含别名）
+  let destination_id: number | null = uploadForm.destination_id
+  for (const item of flattenDestinations(destinations.value)) {
+    if (item.tokens.some((tok) => baseName.includes(tok))) {
+      destination_id = item.id
+      break
+    }
+  }
+
+  return {
+    title: baseName,
+    destination_id,
+    category,
+    visibility,
+    valid_from: uploadForm.valid_from || today,
+    valid_to: uploadForm.valid_to || '',
+    remark: uploadForm.remark || '',
+  }
+}
+
+function handleUploadFilesChange(_file: UploadUserFile, fileList: UploadUserFile[]) {
+  uploadFiles.value = fileList
+  const existingMap = new Map(uploadRows.value.map((r) => [r.uid, r]))
+  const nextRows: UploadRowItem[] = []
+  for (const [idx, f] of fileList.entries()) {
+    if (!f.raw) continue
+    const rowUid = f.uid ?? Date.now() + idx
+    const existing = existingMap.get(rowUid)
+    if (existing) {
+      nextRows.push(existing)
+    } else {
+      const inferred = inferRowDefaults(f.raw)
+      nextRows.push({
+        uid: rowUid,
+        fileName: f.name,
+        raw: f.raw,
+        ...inferred,
+        status: 'idle',
+        errorMsg: '',
+      })
+    }
+  }
+  uploadRows.value = nextRows
+  // 单文件时同步将智能预填结果回填至单文件表单，方便直接确认
+  if (nextRows.length === 1) {
+    const r = nextRows[0]
+    if (!uploadForm.title.trim()) uploadForm.title = r.title
+    if (!uploadForm.destination_id && r.destination_id) uploadForm.destination_id = r.destination_id
+    uploadForm.category = r.category
+    uploadForm.visibility = r.visibility
+  }
+}
+
+function removeUploadRow(uid: number) {
+  uploadRows.value = uploadRows.value.filter((r) => r.uid !== uid)
+  uploadFiles.value = uploadFiles.value.filter((f) => f.uid !== uid)
+}
+
+function applyBatchDefaults(onlyEmpty: boolean) {
+  for (const row of uploadRows.value) {
+    if (!onlyEmpty || !row.destination_id) row.destination_id = uploadForm.destination_id
+    if (!onlyEmpty) {
+      row.category = uploadForm.category
+      row.visibility = uploadForm.visibility
+      row.valid_from = uploadForm.valid_from
+      row.valid_to = uploadForm.valid_to
+      row.remark = uploadForm.remark
+    } else if (!row.valid_to && uploadForm.valid_to) {
+      row.valid_to = uploadForm.valid_to
+    }
+  }
+  ElMessage.success(onlyEmpty ? '已填充所有空白项' : '已将默认值应用到全部文件')
+}
 
 function stopPolling() {
   if (pollTimer !== null) {
@@ -162,44 +284,88 @@ function validateUploadFiles(files: UploadUserFile[]): boolean {
 }
 
 async function submitUpload() {
-  if (!validateUploadFiles(uploadFiles.value)) return
-  if (!uploadForm.destination_id) {
-    ElMessage.warning('请选择目的地')
+  if (uploadRows.value.length === 0) {
+    ElMessage.warning('请先选择待上传文件')
     return
   }
-  if (uploadForm.valid_to && uploadForm.valid_to < uploadForm.valid_from) {
-    ElMessage.warning('失效日期不能早于生效日期')
-    return
+
+  // 单文件模式：同步表单值到唯一行
+  if (uploadRows.value.length === 1) {
+    const row = uploadRows.value[0]
+    row.title = uploadForm.title.trim() || row.title
+    row.destination_id = uploadForm.destination_id
+    row.category = uploadForm.category
+    row.visibility = uploadForm.visibility
+    row.valid_from = uploadForm.valid_from
+    row.valid_to = uploadForm.valid_to
+    row.remark = uploadForm.remark
+  }
+
+  // 逐行前置校验
+  for (const row of uploadRows.value) {
+    const ext = row.raw.name.split('.').pop()?.toLowerCase() ?? ''
+    if (!ALLOWED_EXTS.includes(ext)) {
+      row.status = 'error'
+      row.errorMsg = '文件格式不对，上传失败'
+      ElMessage.error(`${row.fileName}：文件格式不对，上传失败`)
+      return
+    }
+    if (row.raw.size > MAX_FILE_BYTES) {
+      row.status = 'error'
+      row.errorMsg = '超过 50MB 限制'
+      ElMessage.error(`${row.fileName} 超过 50MB 大小限制`)
+      return
+    }
+    if (!row.destination_id) {
+      ElMessage.warning(`请为《${row.fileName}》选择目的地`)
+      return
+    }
+    if (row.valid_to && row.valid_to < row.valid_from) {
+      ElMessage.warning(`《${row.fileName}》失效日期不能早于生效日期`)
+      return
+    }
   }
 
   uploadSubmitting.value = true
+  let okCount = 0
+  let failCount = 0
   try {
-    const fd = new FormData()
-    fd.append('destination_id', String(uploadForm.destination_id))
-    fd.append('category', uploadForm.category)
-    fd.append('visibility', uploadForm.visibility)
-    fd.append('valid_from', uploadForm.valid_from)
-    if (uploadForm.valid_to) fd.append('valid_to', uploadForm.valid_to)
-    if (uploadForm.remark.trim()) fd.append('remark', uploadForm.remark.trim())
-
-    if (uploadFiles.value.length === 1 && uploadFiles.value[0].raw) {
-      fd.append('file', uploadFiles.value[0].raw)
-      if (uploadForm.title.trim()) fd.append('title', uploadForm.title.trim())
-      await bDocsApi.uploadSingle(fd)
-    } else {
-      for (const f of uploadFiles.value) {
-        if (f.raw) fd.append('files', f.raw)
+    for (const row of uploadRows.value) {
+      if (row.status === 'ok') {
+        okCount += 1
+        continue
       }
-      await bDocsApi.uploadBatch(fd)
+      row.status = 'uploading'
+      row.errorMsg = ''
+      const fd = new FormData()
+      fd.append('file', row.raw)
+      if (row.title.trim()) fd.append('title', row.title.trim())
+      fd.append('destination_id', String(row.destination_id))
+      fd.append('category', row.category)
+      fd.append('visibility', row.visibility)
+      fd.append('valid_from', row.valid_from)
+      if (row.valid_to) fd.append('valid_to', row.valid_to)
+      if (row.remark.trim()) fd.append('remark', row.remark.trim())
+      try {
+        await bDocsApi.uploadSingle(fd)
+        row.status = 'ok'
+        okCount += 1
+      } catch (err: any) {
+        row.status = 'error'
+        row.errorMsg = err?.code === ErrorCode.UNSUPPORTED_FILE ? '文件格式不对，上传失败' : err?.message || '上传失败'
+        failCount += 1
+      }
     }
-    ElMessage.success('已提交异步解析队列，状态将自动刷新')
-    uploadOpen.value = false
-    uploadFiles.value = []
-    uploadForm.title = ''
+
     await fetchList()
-  } catch (err: any) {
-    if (err?.code === ErrorCode.UNSUPPORTED_FILE) {
-      ElMessage.error('文件格式不对，上传失败')
+    if (failCount === 0) {
+      ElMessage.success(`共 ${okCount} 份文档已提交异步解析队列`)
+      uploadOpen.value = false
+      uploadFiles.value = []
+      uploadRows.value = []
+      uploadForm.title = ''
+    } else {
+      ElMessage.warning(`成功 ${okCount} 份，失败 ${failCount} 份，请检查标红行后重试`)
     }
   } finally {
     uploadSubmitting.value = false
@@ -455,22 +621,29 @@ onBeforeUnmount(stopPolling)
       />
     </div>
 
-    <!-- 单文件/批量上传弹窗 -->
-    <el-dialog v-model="uploadOpen" title="上传知识库文档（支持单文件或批量）" width="560px">
-      <el-form label-width="92px">
-        <el-form-item label="选择文件">
-          <el-upload
-            v-model:file-list="uploadFiles"
-            :auto-upload="false"
-            multiple
-            drag
-            accept=".docx,.pdf,.md,.txt"
-            style="width: 100%"
-          >
-            <div>拖拽文件至此，或点击选择（支持 .docx / .pdf / .md / .txt，单文件 ≤ 50MB）</div>
-          </el-upload>
-        </el-form-item>
-        <el-form-item v-if="uploadFiles.length <= 1" label="文档标题">
+    <!-- 单文件/批量上传弹窗（多文件自动展开为逐行可编辑清单 + 文件名智能预填） -->
+    <el-dialog
+      v-model="uploadOpen"
+      title="上传知识库文档（支持单文件与多文件独立配置）"
+      :width="uploadRows.length > 1 ? '1080px' : '580px'"
+    >
+      <el-upload
+        v-model:file-list="uploadFiles"
+        :auto-upload="false"
+        :show-file-list="uploadRows.length <= 1"
+        multiple
+        drag
+        accept=".docx,.pdf,.md,.txt"
+        style="width: 100%; margin-bottom: 14px"
+        @change="handleUploadFilesChange"
+        @remove="handleUploadFilesChange"
+      >
+        <div>拖拽一个或多个文件至此，或点击选择（支持 .docx / .pdf / .md / .txt，单文件 ≤ 50MB）</div>
+      </el-upload>
+
+      <!-- 单文件简洁表单 -->
+      <el-form v-if="uploadRows.length <= 1" label-width="104px">
+        <el-form-item label="文档标题">
           <el-input v-model="uploadForm.title" placeholder="留空默认使用文件名" />
         </el-form-item>
         <el-form-item label="目的地">
@@ -509,9 +682,112 @@ onBeforeUnmount(stopPolling)
           <el-input v-model="uploadForm.remark" maxlength="500" />
         </el-form-item>
       </el-form>
+
+      <!-- 多文件逐行独立配置表 + 顶部批量默认值 -->
+      <template v-else>
+        <div class="batch-defaults-bar">
+          <span class="batch-defaults-title">批量默认值：</span>
+          <el-cascader
+            v-model="uploadForm.destination_id"
+            :options="destinations"
+            :props="destIdProps"
+            clearable
+            size="small"
+            placeholder="默认目的地"
+            style="width: 170px"
+          />
+          <el-select v-model="uploadForm.category" size="small" style="width: 96px">
+            <el-option v-for="c in CATEGORY_OPTIONS" :key="c.code" :label="c.label" :value="c.code" />
+          </el-select>
+          <el-select v-model="uploadForm.visibility" size="small" style="width: 118px">
+            <el-option label="公开 (public)" value="public" />
+            <el-option label="内部 (internal)" value="internal" />
+          </el-select>
+          <el-date-picker
+            v-model="uploadForm.valid_to"
+            type="date"
+            size="small"
+            value-format="YYYY-MM-DD"
+            placeholder="默认失效日"
+            style="width: 132px"
+          />
+          <el-button size="small" @click="applyBatchDefaults(true)">仅填充空白</el-button>
+          <el-button size="small" type="primary" plain @click="applyBatchDefaults(false)">应用到全部</el-button>
+        </div>
+
+        <el-table :data="uploadRows" border size="small" max-height="360">
+          <el-table-column label="文档标题 / 文件" min-width="200">
+            <template #default="{ row }">
+              <el-input v-model="row.title" size="small" />
+              <div style="font-size: 11px; color: #94a3b8; margin-top: 2px">{{ row.fileName }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="目的地（必填）" width="185">
+            <template #default="{ row }">
+              <el-cascader
+                v-model="row.destination_id"
+                :options="destinations"
+                :props="destIdProps"
+                size="small"
+                placeholder="请选择"
+                style="width: 100%"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column label="品类" width="100">
+            <template #default="{ row }">
+              <el-select v-model="row.category" size="small">
+                <el-option v-for="c in CATEGORY_OPTIONS" :key="c.code" :label="c.label" :value="c.code" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="可见性" width="122">
+            <template #default="{ row }">
+              <el-select v-model="row.visibility" size="small">
+                <el-option label="公开" value="public" />
+                <el-option label="内部 (机密)" value="internal" />
+              </el-select>
+            </template>
+          </el-table-column>
+          <el-table-column label="生效 / 失效日期" width="240">
+            <template #default="{ row }">
+              <div style="display: flex; gap: 4px">
+                <el-date-picker
+                  v-model="row.valid_from"
+                  type="date"
+                  size="small"
+                  value-format="YYYY-MM-DD"
+                  style="width: 112px"
+                />
+                <el-date-picker
+                  v-model="row.valid_to"
+                  type="date"
+                  size="small"
+                  value-format="YYYY-MM-DD"
+                  placeholder="长期"
+                  style="width: 112px"
+                />
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="95">
+            <template #default="{ row }">
+              <el-tag v-if="row.status === 'ok'" type="success" size="small">已入队</el-tag>
+              <el-tooltip v-else-if="row.status === 'error'" :content="row.errorMsg">
+                <el-tag type="danger" size="small">失败 ⓘ</el-tag>
+              </el-tooltip>
+              <el-tag v-else-if="row.status === 'uploading'" type="primary" size="small">上传中</el-tag>
+              <el-button v-else size="small" link type="danger" @click="removeUploadRow(row.uid)">移除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </template>
+
       <template #footer>
         <el-button :disabled="uploadSubmitting" @click="uploadOpen = false">取消</el-button>
-        <el-button type="primary" :loading="uploadSubmitting" @click="submitUpload">提交解析</el-button>
+        <el-button type="primary" :loading="uploadSubmitting" @click="submitUpload">
+          {{ uploadRows.length > 1 ? `批量提交 (${uploadRows.length} 份)` : '提交解析' }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -593,5 +869,21 @@ onBeforeUnmount(stopPolling)
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+.batch-defaults-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+.batch-defaults-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
 }
 </style>

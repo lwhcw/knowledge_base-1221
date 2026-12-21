@@ -233,12 +233,18 @@ export const bDictApi = {
   ) => requestData<DestinationNode>(bHttp, { url: `/b/dict/destinations/${id}`, method: 'PUT', data }),
   deleteDestination: (id: number) =>
     requestData<unknown>(bHttp, { url: `/b/dict/destinations/${id}`, method: 'DELETE' }),
-  listCategoryTags: (category?: CategoryCode) =>
-    requestData<CategoryTagItem[]>(bHttp, {
-      url: '/b/dict/category-tags',
+  listCategoryTags: async (category?: CategoryCode): Promise<CategoryTagItem[]> => {
+    const groups = await requestData<Array<{ code: CategoryCode; name: string; tags: CategoryTagItem[] }>>(bHttp, {
+      url: '/b/dict/categories',
       method: 'GET',
-      params: category ? { category } : undefined,
-    }),
+      params: { include_disabled: true },
+    })
+    if (!category) {
+      return (groups ?? []).flatMap((g) => g.tags ?? [])
+    }
+    const target = (groups ?? []).find((g) => g.code === category)
+    return target?.tags ?? []
+  },
   createCategoryTag: (data: { category: CategoryCode; tag_name: string; sort_order?: number }) =>
     requestData<CategoryTagItem>(bHttp, { url: '/b/dict/category-tags', method: 'POST', data }),
   updateCategoryTag: (id: number, data: { tag_name?: string; sort_order?: number; is_enabled?: boolean }) =>
