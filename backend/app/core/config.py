@@ -35,11 +35,12 @@ class Settings(BaseSettings):
     APP_PORT: int = 8000
     LOG_LEVEL: str = "INFO"
     JWT_SECRET_KEY: str = "change-me-to-a-strong-32-char-secret"
-    JWT_ALGORITHM: str = "HS256"
+    JWT_ALGORITHM: Literal["HS256"] = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
     IMAGE_SIGN_TTL_SECONDS: int = 300
     INIT_ADMIN_USERNAME: str = "admin"
-    INIT_ADMIN_PASSWORD: str = "ChangeMe123!"
+    INIT_ADMIN_PASSWORD: str = "Admin@123456"
+    INIT_ADMIN_DISPLAY_NAME: str = "系统管理员"
 
     # ---------- MySQL ----------
     MYSQL_DSN: str = "mysql+aiomysql://travel_kb:travel_kb_pass@localhost:3306/travel_kb?charset=utf8mb4"
@@ -79,6 +80,8 @@ class Settings(BaseSettings):
     LLM_LIGHT_MODEL: str = "qwen-turbo"
     LLM_KG_MODEL: str = "qwen-plus"
     LLM_TIMEOUT_SECONDS: int = 60
+    LLM_LIGHT_TIMEOUT_SECONDS: int = 15
+    LLM_KG_TIMEOUT_SECONDS: int = 90
 
     EMBED_PROVIDER: Literal["openai_compat"] = "openai_compat"
     EMBED_BASE_URL: str = "http://localhost:8001/v1"
@@ -86,11 +89,15 @@ class Settings(BaseSettings):
     EMBED_MODEL: str = "BAAI/bge-m3"
     EMBED_VERSION: str = "v1.0"
     EMBED_DIM: int = 1024
+    EMBED_QUERY_TIMEOUT_SECONDS: int = 10
+    EMBED_BATCH_TIMEOUT_SECONDS: int = 30
 
     RERANK_PROVIDER: Literal["dashscope", "local_compat"] = "dashscope"
     RERANK_BASE_URL: str = "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
     RERANK_API_KEY: str = ""
     RERANK_MODEL: str = "qwen3.7-text-rerank"
+    RERANK_TIMEOUT_SECONDS: int = 15
+    RERANK_APPLY_SIGMOID: bool = False
     # Reranker 命中阈值：最高分低于该值时判定未命中，防止低相关片段喂给 LLM 产生幻觉（红线 5）
     RERANK_THRESHOLD: float = 0.35
     # Reranker 不可用降级时，使用主路稠密余弦最高分判据替代硬编码固定命中分（D5）
@@ -124,6 +131,9 @@ class Settings(BaseSettings):
     MCP_SEARCH_TOOL_NAME: str = "bocha_web_search"
     MCP_SEARCH_API_KEY: str = ""
     MCP_SEARCH_TIMEOUT_SECONDS: int = 10
+    MCP_SEARCH_FALLBACK_SERVER_URL: str = ""
+    MCP_SEARCH_FALLBACK_TOOL_NAME: str = ""
+    MCP_SEARCH_FALLBACK_API_KEY: str = ""
 
     # ---------- 限流 ----------
     RATE_LIMIT_C_QA_PER_MIN: int = 20

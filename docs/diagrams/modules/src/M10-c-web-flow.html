@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>M10 C 端前台模块流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #eaf6ff;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  }
+  svg {
+    display: block;
+    margin: 0 auto;
+  }
+</style>
+</head>
+<body>
+<svg width="1352" height="1052" viewBox="0 0 1352 1052" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow-thin" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e293b" />
+    </marker>
+    <style>
+      .title { font-size: 26px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .subtitle { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+      .layer-box { fill: #b8def8; stroke: #1e293b; stroke-width: 2; }
+      .layer-hdr { font-size: 16px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .card { fill: #f0f8ff; stroke: #1e293b; stroke-width: 1.5; }
+      .card-white { fill: #ffffff; stroke: #1e293b; stroke-width: 1.5; }
+      .node-mini { fill: #c7e5fb; stroke: #1e293b; stroke-width: 1.2; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .sub-title { font-size: 12.5px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .txt { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+      .txt-l { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: start; }
+      .txt-muted { font-size: 11.5px; font-weight: 400; fill: #334155; text-anchor: middle; }
+      .block-arrow { fill: #0f172a; }
+      .line-arrow { stroke: #1e293b; stroke-width: 1.6; fill: none; marker-end: url(#arrow-thin); }
+    </style>
+  </defs>
+
+  <!-- Title -->
+  <text x="676" y="30" class="title">M10 C 端前台模块流程图</text>
+  <text x="676" y="53" class="subtitle">frontend/apps/c-web/ — 免登录移动端优先 H5 / PC 自适应智能旅游问答前台（Vue 3 + Vant 4，无 TailwindCSS）</text>
+
+  <!-- Layer 1: Project & Entry -->
+  <rect x="16" y="72" width="1320" height="122" rx="10" class="layer-box" />
+  <text x="676" y="98" class="layer-hdr">1. 工程架构与免登录访客入口层（frontend/apps/c-web/）</text>
+
+  <rect x="36" y="112" width="416" height="68" rx="6" class="card-white" />
+  <text x="244" y="135" class="card-title">独立子应用与样式隔离</text>
+  <text x="244" y="154" class="txt">Vue 3 + TS + Vite(base: '/c/') + Vant 4</text>
+  <text x="244" y="170" class="txt-muted">Nginx /c/ 托管 · 严禁 TailwindCSS · 独立 .c-app-shell</text>
+
+  <rect x="468" y="112" width="416" height="68" rx="6" class="card-white" />
+  <text x="676" y="135" class="card-title">路由与响应式壳层（router/index.ts）</text>
+  <text x="676" y="154" class="txt">/c/ → /c/chat · /c/chat/:sessionId (ChatPage.vue)</text>
+  <text x="676" y="170" class="txt-muted">手机 100dvh 满屏 · PC 端居中卡片 max-width: 820px</text>
+
+  <rect x="900" y="112" width="416" height="68" rx="6" class="card-white" />
+  <text x="1108" y="135" class="card-title">D2 访客凭证与会话解耦（localStorage）</text>
+  <text x="1108" y="154" class="txt">tk_c_visitor_id → X-Session-Id（首次由服务端签发）</text>
+  <text x="1108" y="170" class="txt-muted">tk_c_session_ids(≤50) 独立会话列表 · 仅限 public</text>
+
+  <!-- Down Arrow 1 -->
+  <polygon points="664,199 688,199 688,213 698,213 676,229 654,213 664,213" class="block-arrow" />
+
+  <!-- Layer 2: Page Layout & Pinia State -->
+  <rect x="16" y="234" width="1320" height="178" rx="10" class="layer-box" />
+  <text x="676" y="260" class="layer-hdr">2. 页面布局与 Pinia 状态管理层（stores/cChat.ts + stores/dict.ts）</text>
+
+  <!-- Sub-card 2.1 -->
+  <rect x="36" y="274" width="416" height="122" rx="6" class="card" />
+  <rect x="36" y="274" width="416" height="30" rx="6" class="node-mini" />
+  <text x="244" y="294" class="card-title">顶部导航与筛选栏（TopNavBar + FilterBar）</text>
+  <text x="52" y="324" class="txt-l">• stores/dict.ts 缓存目的地树与五大品类字典</text>
+  <text x="52" y="346" class="txt-l">• Vant Cascader 三级级联（省 → 市 → 景区，任选层级）</text>
+  <text x="52" y="368" class="txt-l">• 五大品类横向筛选条：交通 / 景点 / 线路 / 美食 / 酒店</text>
+  <text x="52" y="388" class="txt-l">• 筛选条件置于请求体顶层 destination_path / category</text>
+
+  <!-- Sub-card 2.2 -->
+  <rect x="468" y="274" width="416" height="122" rx="6" class="card" />
+  <rect x="468" y="274" width="416" height="30" rx="6" class="node-mini" />
+  <text x="676" y="294" class="card-title">左侧会话抽屉（SessionDrawer.vue）</text>
+  <text x="484" y="324" class="txt-l">• stores/cChat.ts 管理 sessions / activeSessionId</text>
+  <text x="484" y="346" class="txt-l">• 新建会话：服务端生成独立 session_id（不改 visitorId）</text>
+  <text x="484" y="368" class="txt-l">• 切换会话：messagesMap 秒开并后台分页同步历史</text>
+  <text x="484" y="388" class="txt-l">• 清空对话(二次确认) · SwipeCell 左滑删除历史会话</text>
+
+  <!-- Sub-card 2.3 -->
+  <rect x="900" y="274" width="416" height="122" rx="6" class="card" />
+  <rect x="900" y="274" width="416" height="30" rx="6" class="node-mini" />
+  <text x="1108" y="294" class="card-title">底部输入栏与联网开关（ChatInputBar.vue）</text>
+  <text x="916" y="324" class="txt-l">• 自增高输入（≤1000字）· 生成中切换「停止生成」</text>
+  <text x="916" y="346" class="txt-l">• Vant Switch「联网搜索」默认开启 (tk_c_web_search)</text>
+  <text x="916" y="368" class="txt-l">• 关闭联网且未命中(source_type=none) → 气泡下方渲染</text>
+  <text x="916" y="388" class="txt-l">  「一键开启联网并重试」，自动开启开关并重发原问题</text>
+
+  <!-- Down Arrow 2 -->
+  <polygon points="664,417 688,417 688,431 698,431 676,447 654,431 664,431" class="block-arrow" />
+
+  <!-- Layer 3: SSE Streaming, Safe Rendering & Feedback -->
+  <rect x="16" y="452" width="1320" height="388" rx="10" class="layer-box" />
+  <text x="676" y="478" class="layer-hdr">3. SSE 流式交互、安全渲染与自反馈闭环（packages/shared + views/components/）</text>
+
+  <!-- Row A: SSE Chain Box -->
+  <rect x="36" y="492" width="1280" height="114" rx="6" class="card-white" />
+  <text x="676" y="514" class="card-title">SSE 流式状态机：packages/shared/src/api/sse.ts（fetch + ReadableStream + AbortController，禁止 EventSource）</text>
+
+  <!-- 6 mini nodes in horizontal chain -->
+  <rect x="52" y="528" width="176" height="64" rx="5" class="node-mini" />
+  <text x="140" y="550" class="sub-title">status*</text>
+  <text x="140" y="568" class="txt">检索 / 生成阶段提示</text>
+  <text x="140" y="584" class="txt-muted">首字前动态加载条</text>
+
+  <line x1="228" y1="560" x2="252" y2="560" class="line-arrow" />
+
+  <rect x="256" y="528" width="204" height="64" rx="5" class="node-mini" />
+  <text x="358" y="550" class="sub-title">meta</text>
+  <text x="358" y="568" class="txt">绑定 message_id / session_id</text>
+  <text x="358" y="584" class="txt-muted">intent / source_type / citations</text>
+
+  <line x1="460" y1="560" x2="484" y2="560" class="line-arrow" />
+
+  <rect x="488" y="528" width="176" height="64" rx="5" class="node-mini" />
+  <text x="576" y="550" class="sub-title">delta*</text>
+  <text x="576" y="568" class="txt">逐字增量追加正文</text>
+  <text x="576" y="584" class="txt-muted">自动吸底 / 上滑暂停</text>
+
+  <line x1="664" y1="560" x2="688" y2="560" class="line-arrow" />
+
+  <rect x="692" y="528" width="194" height="64" rx="5" class="node-mini" />
+  <text x="789" y="550" class="sub-title">status(checking)?</text>
+  <text x="789" y="568" class="txt">尾随轻量核对条</text>
+  <text x="789" y="584" class="txt-muted">「掌柜正在核对事实...」</text>
+
+  <line x1="886" y1="560" x2="910" y2="560" class="line-arrow" />
+
+  <rect x="914" y="528" width="184" height="64" rx="5" class="node-mini" />
+  <text x="1006" y="550" class="sub-title">done（互斥 error）</text>
+  <text x="1006" y="568" class="txt">落定 latency / 自校验</text>
+  <text x="1006" y="584" class="txt-muted">解锁复制与 👍/👎 反馈</text>
+
+  <line x1="1098" y1="560" x2="1122" y2="560" class="line-arrow" />
+
+  <rect x="1126" y="528" width="174" height="64" rx="5" class="card" />
+  <text x="1213" y="550" class="sub-title">error / Abort</text>
+  <text x="1213" y="568" class="txt">42901/50201 气泡重试</text>
+  <text x="1213" y="584" class="txt-muted">停止取消且不入半截库</text>
+
+  <!-- Row B: 3 Detail Cards -->
+  <!-- Card 3.1 -->
+  <rect x="36" y="620" width="416" height="204" rx="6" class="card" />
+  <rect x="36" y="620" width="416" height="30" rx="6" class="node-mini" />
+  <text x="244" y="640" class="card-title">安全渲染与图片预览（MarkdownRenderer.vue）</text>
+  <text x="52" y="672" class="txt-l">• markdown-it(html: false) + DOMPurify 白名单消毒</text>
+  <text x="52" y="698" class="txt-l">• 严防 XSS：剥离 &lt;script&gt; / &lt;iframe&gt; / on* 事件</text>
+  <text x="52" y="724" class="txt-l">• 正文 [n] 角标点击委托 → 展开并高亮对应溯源卡片</text>
+  <text x="52" y="750" class="txt-l">• {{IMG:key}} 替换 /api/v1/common/images/{key} 懒加载</text>
+  <text x="52" y="776" class="txt-l">• 点击图片触发 Vant showImagePreview 放大/左右切换</text>
+  <text x="52" y="802" class="txt-l">• 403/404 裂图友好占位「图片暂不可用」不阻塞阅读</text>
+
+  <!-- Card 3.2 -->
+  <rect x="468" y="620" width="416" height="204" rx="6" class="card" />
+  <rect x="468" y="620" width="416" height="30" rx="6" class="node-mini" />
+  <text x="676" y="640" class="card-title">来源分区、D3 失效降级与非阻塞自校验</text>
+  <text x="484" y="672" class="txt-l">• 严格分区：[掌柜知识库] 折叠卡 ∥ [联网搜索] 外链卡</text>
+  <text x="484" y="698" class="txt-l">• 闲聊(intent=chitchat) 不渲染空引用区与来源徽章</text>
+  <text x="484" y="724" class="txt-l">• D3 失效降级：历史正文保留，expired_or_withdrawn</text>
+  <text x="484" y="746" class="txt-l">  卡片隐藏原文与图片，提示「来源资料已更新或下架」</text>
+  <text x="484" y="774" class="txt-l">• done.self_check_passed=false：不覆写已输出正文，</text>
+  <text x="484" y="796" class="txt-l">  底部琥珀提示条 +「基于来源重新核对」(strict_verify)</text>
+
+  <!-- Card 3.3 -->
+  <rect x="900" y="620" width="416" height="204" rx="6" class="card" />
+  <rect x="900" y="620" width="416" height="30" rx="6" class="node-mini" />
+  <text x="1108" y="640" class="card-title">操作栏与自反馈闭环（FeedbackPopup.vue）</text>
+  <text x="916" y="672" class="txt-l">• 复制回答：自动剥离 {{IMG:key}} 占位符写入剪贴板</text>
+  <text x="916" y="698" class="txt-l">• 点赞 👍：直接提交 rating="up"（单消息幂等 upsert）</text>
+  <text x="916" y="724" class="txt-l">• 点踩 👎：弹出 Vant Popup 底部弹窗选择原因：</text>
+  <text x="916" y="748" class="txt-l">  outdated / irrelevant / missing_info /</text>
+  <text x="916" y="770" class="txt-l">  wrong_citation / other + ≤500 字补充说明</text>
+  <text x="916" y="798" class="txt-l">• 提交加 submitting 锁防重，成功后高亮反馈图标</text>
+
+  <!-- Down Arrow 3 -->
+  <polygon points="664,845 688,845 688,859 698,859 676,875 654,859 664,859" class="block-arrow" />
+
+  <!-- Layer 4: Backend API Integration -->
+  <rect x="16" y="880" width="1320" height="156" rx="10" class="layer-box" />
+  <text x="676" y="906" class="layer-hdr">4. 后端接口对接层（自动透传 X-Session-Id，服务端强制锁定 access_scope=["public"] 与有效期内数据）</text>
+
+  <rect x="37" y="920" width="246" height="100" rx="6" class="card-white" />
+  <text x="160" y="944" class="card-title">只读字典（cDict.ts）</text>
+  <text x="160" y="966" class="txt">GET /api/v1/c/dict/</text>
+  <text x="160" y="984" class="txt">destinations/tree</text>
+  <text x="160" y="1002" class="txt-muted">GET /api/v1/c/dict/categories</text>
+
+  <rect x="295" y="920" width="246" height="100" rx="6" class="card-white" />
+  <text x="418" y="944" class="card-title">流式问答（cChat.ts）</text>
+  <text x="418" y="966" class="txt">POST /api/v1/c/chat/</text>
+  <text x="418" y="984" class="txt">completions（SSE）</text>
+  <text x="418" y="1002" class="txt-muted">含 web_search / strict_verify</text>
+
+  <rect x="553" y="920" width="246" height="100" rx="6" class="card-white" />
+  <text x="676" y="944" class="card-title">会话管理（cChat.ts）</text>
+  <text x="676" y="966" class="txt">GET/POST/DELETE</text>
+  <text x="676" y="984" class="txt">/api/v1/c/chat/sessions*</text>
+  <text x="676" y="1002" class="txt-muted">/{id}/messages · /{id}/clear</text>
+
+  <rect x="811" y="920" width="246" height="100" rx="6" class="card-white" />
+  <text x="934" y="944" class="card-title">用户反馈（cFeedback.ts）</text>
+  <text x="934" y="966" class="txt">POST /api/v1/c/feedback</text>
+  <text x="934" y="984" class="txt">rating / reason_tags / comment</text>
+  <text x="934" y="1002" class="txt-muted">按 (message_id, c_end) 幂等</text>
+
+  <rect x="1069" y="920" width="246" height="100" rx="6" class="card-white" />
+  <text x="1192" y="944" class="card-title">公开图片代理</text>
+  <text x="1192" y="966" class="txt">GET /api/v1/common/</text>
+  <text x="1192" y="984" class="txt">images/{image_key}</text>
+  <text x="1192" y="1002" class="txt-muted">public 短期缓存 · 403 no-store</text>
+</svg>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>M08 自反馈与知识缺口模块流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #eaf6ff;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  }
+  svg { display: block; }
+  .title { font-size: 26px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .subtitle { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+  .layer-box { fill: #b8def8; stroke: #1e293b; stroke-width: 2; }
+  .layer-title { font-size: 16px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .card-box { fill: #f0f8ff; stroke: #1e293b; stroke-width: 1.5; }
+  .card-box-white { fill: #ffffff; stroke: #1e293b; stroke-width: 1.5; }
+  .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+  .card-title-c { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .card-text { font-size: 12px; font-weight: 400; fill: #1e293b; }
+  .card-text-c { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+  .card-muted { font-size: 11.5px; font-weight: 400; fill: #334155; }
+  .card-muted-c { font-size: 11.5px; font-weight: 400; fill: #334155; text-anchor: middle; }
+  .node-box { fill: #c7e5fb; stroke: #1e293b; stroke-width: 1.2; }
+  .node-text { font-size: 12px; font-weight: 600; fill: #0f172a; text-anchor: middle; }
+  .node-sub { font-size: 11px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+  .arrow-line { stroke: #0f172a; stroke-width: 1.5; fill: none; }
+  .block-arrow { fill: #0f172a; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="894" viewBox="0 0 1360 894">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a" />
+    </marker>
+  </defs>
+
+  <!-- 主标题 -->
+  <text x="680" y="32" class="title">M08 自反馈与知识缺口模块流程图</text>
+  <text x="680" y="54" class="subtitle">双端反馈幂等采集 · 跨库质量看板与缺口 Top-N 挖掘 · D3 不可变审计溯源与运营处理闭环</text>
+
+  <!-- ==================== Layer 1: 双端入口层 ==================== -->
+  <rect x="16" y="70" width="1328" height="118" rx="10" class="layer-box" />
+  <text x="680" y="96" class="layer-title">双端反馈与运营接口入口层（schemas/feedback.py）</text>
+
+  <rect x="34" y="108" width="430" height="68" rx="6" class="card-box-white" />
+  <text x="50" y="129" class="card-title">C 端反馈入口（api/v1/c_feedback.py）</text>
+  <text x="50" y="148" class="card-text">POST /api/v1/c/feedback（Header X-Session-Id）</text>
+  <text x="50" y="166" class="card-muted">派生 visitor_id 校验归属 · 提交/修改 👍/👎 与原因</text>
+
+  <rect x="480" y="108" width="846" height="68" rx="6" class="card-box-white" />
+  <text x="496" y="129" class="card-title">B 端反馈与运营看板入口（api/v1/b_feedback.py · Bearer JWT）</text>
+  <text x="496" y="148" class="card-text">POST /api/v1/b/feedback  |  GET /api/v1/b/feedback/stats  |  GET /api/v1/b/feedback（全员可见）</text>
+  <text x="496" y="166" class="card-muted">GET /api/v1/b/feedback/{id}（不可变溯源）  |  PATCH /api/v1/b/feedback/{id}/handle（状态流转 · 限 admin/editor）</text>
+
+  <!-- 向下粗箭头 1 -->
+  <polygon points="670,194 690,194 690,210 700,210 680,228 660,210 670,210" class="block-arrow" />
+
+  <!-- ==================== Layer 2: 提交与看板聚合层 ==================== -->
+  <rect x="16" y="234" width="1328" height="222" rx="10" class="layer-box" />
+  <text x="680" y="260" class="layer-title">反馈提交与跨库看板聚合层（backend/app/services/feedback_service.py）</text>
+
+  <!-- 路径 1：反馈提交链 -->
+  <rect x="34" y="272" width="1292" height="82" rx="6" class="card-box-white" />
+  <text x="50" y="293" class="card-title">路径 1 · 反馈提交与幂等入库链（submit_feedback）</text>
+
+  <rect x="50" y="302" width="290" height="42" rx="5" class="node-box" />
+  <text x="195" y="319" class="node-text">强校验消息归属（D2）</text>
+  <text x="195" y="334" class="node-sub">C端 visitor_id / B端 user_id · 越权 40301</text>
+  <line x1="340" y1="323" x2="366" y2="323" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="370" y="302" width="248" height="42" rx="5" class="node-box" />
+  <text x="494" y="319" class="node-text">校验反馈参数</text>
+  <text x="494" y="334" class="node-sub">down 必选 5 类原因标签 / up 清空原因</text>
+  <line x1="618" y1="323" x2="644" y2="323" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="648" y="302" width="302" height="42" rx="5" class="node-box" />
+  <text x="799" y="319" class="node-text">查 MongoDB 自动提取元数据</text>
+  <text x="799" y="334" class="node-sub">提取 source_type 与 related_doc_ids</text>
+  <line x1="950" y1="323" x2="976" y2="323" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="980" y="302" width="330" height="42" rx="5" class="node-box" />
+  <text x="1145" y="319" class="node-text">MySQL 幂等 Upsert（uk_msg_client）</text>
+  <text x="1145" y="334" class="node-sub">按 (message_id, client_type) 覆盖更新</text>
+
+  <!-- 路径 2：看板与缺口统计 -->
+  <rect x="34" y="364" width="1292" height="80" rx="6" class="card-box-white" />
+  <text x="50" y="385" class="card-title">路径 2 · 质量看板、明细列表与知识缺口 Top-N 聚合（get_stats / list_feedbacks）</text>
+
+  <rect x="50" y="394" width="242" height="40" rx="5" class="node-box" />
+  <text x="171" y="411" class="node-text">查 Redis 60s 看板缓存</text>
+  <text x="171" y="426" class="node-sub">未命中或不可用则直查双库</text>
+  <line x1="292" y1="414" x2="318" y2="414" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="322" y="394" width="340" height="40" rx="5" class="node-box" />
+  <text x="492" y="411" class="node-text">聚合 MongoDB 非闲聊问答与缺口主题</text>
+  <text x="492" y="426" class="node-sub">总问答量 / 联网占比 / 高频未命中 Top-N</text>
+  <line x1="662" y1="414" x2="688" y2="414" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="692" y="394" width="318" height="40" rx="5" class="node-box" />
+  <text x="851" y="411" class="node-text">聚合 MySQL 反馈质量指标</text>
+  <text x="851" y="426" class="node-sub">点赞/点踩率 · 5 类原因分布 · 回填点踩数</text>
+  <line x1="1010" y1="414" x2="1036" y2="414" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1040" y="394" width="270" height="40" rx="5" class="node-box" />
+  <text x="1175" y="411" class="node-text">明细列表批量防 N+1 组装</text>
+  <text x="1175" y="426" class="node-sub">1 次 Mongo $in + 1 次 MySQL IN</text>
+
+  <!-- 向下粗箭头 2 -->
+  <polygon points="670,462 690,462 690,478 700,478 680,496 660,478 670,478" class="block-arrow" />
+
+  <!-- ==================== Layer 3: 不可变溯源与处理闭环层 ==================== -->
+  <rect x="16" y="502" width="1328" height="196" rx="10" class="layer-box" />
+  <text x="680" y="528" class="layer-title">D3 不可变证据溯源与运营处理闭环层（get_feedback_detail / handle_feedback）</text>
+
+  <!-- 主闭环链 -->
+  <rect x="34" y="540" width="1292" height="82" rx="6" class="card-box-white" />
+  <text x="50" y="561" class="card-title">运营审计溯源与知识补全闭环</text>
+
+  <rect x="50" y="570" width="214" height="42" rx="5" class="node-box" />
+  <text x="157" y="587" class="node-text">角色权限校验</text>
+  <text x="157" y="602" class="node-sub">限 admin/editor · staff 返 40302</text>
+  <line x1="264" y1="591" x2="288" y2="591" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="292" y="570" width="256" height="42" rx="5" class="node-box" />
+  <text x="420" y="587" class="node-text">读 MongoDB 完整不可变快照</text>
+  <text x="420" y="602" class="node-sub">忽略 cleared_at/is_deleted 还原现场</text>
+  <line x1="548" y1="591" x2="572" y2="591" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="576" y="570" width="224" height="42" rx="5" class="node-box" />
+  <text x="688" y="587" class="node-text">写入查看审计日志</text>
+  <text x="688" y="602" class="node-sub">sys_audit_log (feedback_audit_view)</text>
+  <line x1="800" y1="591" x2="824" y2="591" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="828" y="570" width="226" height="42" rx="5" class="node-box" />
+  <text x="941" y="587" class="node-text">联动 M03 修复知识库</text>
+  <text x="941" y="602" class="node-sub">一键跳转编辑关联文档 / 新建补充</text>
+  <line x1="1054" y1="591" x2="1078" y2="591" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1082" y="570" width="228" height="42" rx="5" class="node-box" />
+  <text x="1196" y="587" class="node-text">PATCH handle 状态流转</text>
+  <text x="1196" y="602" class="node-sub">resolved / ignored + 写处理审计</text>
+
+  <!-- 2 个细节卡片 -->
+  <rect x="34" y="632" width="638" height="54" rx="6" class="card-box" />
+  <text x="50" y="652" class="card-title">不可变证据快照（conversation_snapshot）</text>
+  <text x="50" y="672" class="card-text">原问题 / AI 回答 / citations / graph_context / 前 6 轮上下文（快照缺失容错返 snapshot_missing=true）</text>
+
+  <rect x="688" y="632" width="638" height="54" rx="6" class="card-box" />
+  <text x="704" y="652" class="card-title">关联文档状态联动与事务审计（related_docs_status）</text>
+  <text x="704" y="672" class="card-text">实时查 kb_document 启停/版本/过期/删除状态 · 同事务更新 qa_feedback 并写 feedback_handle 审计</text>
+
+  <!-- 向下粗箭头 3 -->
+  <polygon points="670,704 690,704 690,720 700,720 680,738 660,720 670,720" class="block-arrow" />
+
+  <!-- ==================== Layer 4: 数据存储层 ==================== -->
+  <rect x="16" y="744" width="1328" height="134" rx="10" class="layer-box" />
+  <text x="680" y="770" class="layer-title">多源数据存储与缓存层</text>
+
+  <rect x="34" y="782" width="420" height="82" rx="6" class="card-box-white" />
+  <text x="244" y="803" class="card-title-c">MySQL · qa_feedback &amp; sys_audit_log</text>
+  <text x="244" y="822" class="card-text-c">models/feedback.py · uk_msg_client 幂等台账</text>
+  <text x="244" y="840" class="card-text-c">记录 feedback_audit_view / feedback_handle 审计</text>
+  <text x="244" y="856" class="card-muted-c">联查 kb_document 获取关联文档实时状态</text>
+
+  <rect x="470" y="782" width="420" height="82" rx="6" class="card-box-white" />
+  <text x="680" y="803" class="card-title-c">MongoDB · chat_messages &amp; chat_sessions</text>
+  <text x="680" y="822" class="card-text-c">校验消息归属 · 提取 source_type &amp; related_doc_ids</text>
+  <text x="680" y="840" class="card-text-c">聚合非闲聊问答量与 source_type∈(web,none) 缺口</text>
+  <text x="680" y="856" class="card-muted-c">提供不可变对话上下文与引用/图谱快照</text>
+
+  <rect x="906" y="782" width="420" height="82" rx="6" class="card-box-white" />
+  <text x="1116" y="803" class="card-title-c">Redis · 看板查询缓存</text>
+  <text x="1116" y="822" class="card-text-c">tk:cache:fb:stats:{days}:{client_type}:{gap_top_n}</text>
+  <text x="1116" y="840" class="card-text-c">TTL 60s 轻量查询缓存，降低跨库聚合开销</text>
+  <text x="1116" y="856" class="card-muted-c">Redis 故障时自动降级直查 MongoDB + MySQL</text>
+</svg>
+</body>
+</html>

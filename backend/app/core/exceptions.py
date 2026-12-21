@@ -83,24 +83,39 @@ def register_exception_handlers(app: FastAPI) -> None:
         app: 待注册异常处理器的 FastAPI 应用实例。
     """
 
+    def _error_headers(request: Request) -> dict[str, str]:
+        """图片异常响应禁止缓存，C 端签发过的访客凭证随错误一起回传。"""
+        headers = {}
+        if request.url.path.startswith("/api/v1/common/images/"):
+            headers["Cache-Control"] = "no-store"
+        if visitor_id := getattr(request.state, "visitor_id", None):
+            headers["X-Session-Id"] = visitor_id
+        if trace_id := getattr(request.state, "trace_id", None):
+            headers["X-Trace-Id"] = trace_id
+        return headers
+
     @app.exception_handler(BusinessError)
-    async def _business_error_handler(_: Request, exc: BusinessError) -> JSONResponse:
+    async def _business_error_handler(request: Request, exc: BusinessError) -> JSONResponse:
         """处理主动抛出的业务异常，透传业务错误码与自定义 HTTP 状态码。"""
         return JSONResponse(
             status_code=exc.http_status,
             content=fail(exc.code, exc.message, exc.data),
+            headers=_error_headers(request),
         )
 
     @app.exception_handler(RequestValidationError)
-    async def _validation_error_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def _validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         """将 FastAPI/Pydantic 请求参数校验失败统一映射为 400 / 40001。"""
         return JSONResponse(
             status_code=400,
-            content=fail(ErrorCode.VALIDATION_ERROR, "参数校验失败", {"errors": exc.errors()}),
+            # 输入值与异常上下文可能包含密码，响应仅保留位置和错误类型。
+            content=fail(ErrorCode.VALIDATION_ERROR, "参数校验失败",
+                         {"errors": [{"loc": item["loc"], "type": item["type"]} for item in exc.errors()]}),
+            headers=_error_headers(request),
         )
 
     @app.exception_handler(StarletteHTTPException)
-    async def _http_error_handler(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    async def _http_error_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         """将框架级 HTTPException（如 404 路由不存在、401 鉴权缺失）映射为标准业务错误码。"""
         code_map = {
             401: ErrorCode.UNAUTHORIZED,
@@ -113,13 +128,18 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=fail(code, str(exc.detail)),
+            headers={**(exc.headers or {}), **_error_headers(request)},
         )
 
     @app.exception_handler(Exception)
-    async def _unhandled_error_handler(_: Request, exc: Exception) -> JSONResponse:
+    async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
         """兜底捕获未处理异常，记录完整错误日志并对外返回脱敏的 50001 响应。"""
-        logger.exception("Unhandled exception: {}", exc)
+        trace_id = getattr(request.state, "trace_id", "-")
+        logger.bind(error_type=type(exc).__name__, trace_id=trace_id).error("请求处理失败")
+        payload = fail(ErrorCode.INTERNAL_ERROR, "系统内部错误")
+        payload["trace_id"] = trace_id
         return JSONResponse(
             status_code=500,
-            content=fail(ErrorCode.INTERNAL_ERROR, "系统内部错误"),
+            content=payload,
+            headers=_error_headers(request),
         )

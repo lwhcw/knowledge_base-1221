@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>M11 B 端后台模块流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #eaf6ff;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  }
+  svg {
+    display: block;
+    margin: 0 auto;
+  }
+</style>
+</head>
+<body>
+<svg width="1352" height="1092" viewBox="0 0 1352 1092" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow-thin" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e293b" />
+    </marker>
+    <style>
+      .title { font-size: 26px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .subtitle { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+      .layer-box { fill: #b8def8; stroke: #1e293b; stroke-width: 2; }
+      .layer-hdr { font-size: 16px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .card { fill: #f0f8ff; stroke: #1e293b; stroke-width: 1.5; }
+      .card-white { fill: #ffffff; stroke: #1e293b; stroke-width: 1.5; }
+      .node-mini { fill: #c7e5fb; stroke: #1e293b; stroke-width: 1.2; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .sub-title { font-size: 12.5px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .txt { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+      .txt-l { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: start; }
+      .txt-muted { font-size: 11.5px; font-weight: 400; fill: #334155; text-anchor: middle; }
+      .block-arrow { fill: #0f172a; }
+      .line-arrow { stroke: #1e293b; stroke-width: 1.6; fill: none; marker-end: url(#arrow-thin); }
+    </style>
+  </defs>
+
+  <!-- Title -->
+  <text x="676" y="30" class="title">M11 B 端后台模块流程图</text>
+  <text x="676" y="53" class="subtitle">frontend/apps/b-admin/ — 旅游掌柜知识管理与内部问答桌面工作台（Vue 3 + Element Plus + ECharts 5，无 TailwindCSS）</text>
+
+  <!-- Layer 1: Project & Auth -->
+  <rect x="16" y="72" width="1320" height="154" rx="10" class="layer-box" />
+  <text x="676" y="98" class="layer-hdr">1. 工程架构、JWT 鉴权与 RBAC 路由守卫层（frontend/apps/b-admin/，Nginx /b/ 托管）</text>
+
+  <rect x="36" y="112" width="292" height="98" rx="6" class="card-white" />
+  <text x="182" y="135" class="card-title">独立工程与登录页</text>
+  <text x="182" y="156" class="txt">Vue 3 + Element Plus + ECharts 5</text>
+  <text x="182" y="175" class="txt">Vite base: '/b/' · 严禁 TailwindCSS</text>
+  <text x="182" y="194" class="txt-muted">LoginPage.vue → localStorage JWT</text>
+
+  <line x1="328" y1="161" x2="352" y2="161" class="line-arrow" />
+
+  <rect x="356" y="112" width="304" height="98" rx="6" class="node-mini" />
+  <text x="508" y="135" class="card-title">JWT 路由守卫（router/index.ts）</text>
+  <text x="508" y="156" class="txt">校验 authStore.token 与目标角色</text>
+  <text x="508" y="175" class="txt">刷新静默调 GET /b/auth/me 恢复信息</text>
+  <text x="508" y="194" class="txt-muted">无权限路由自动拦截回 /b/chat</text>
+
+  <line x1="660" y1="161" x2="684" y2="161" class="line-arrow" />
+
+  <rect x="688" y="112" width="304" height="98" rx="6" class="card-white" />
+  <text x="840" y="135" class="card-title">Axios 拦截与 401 单飞保护</text>
+  <text x="840" y="156" class="txt">自动附加 Authorization: Bearer JWT</text>
+  <text x="840" y="175" class="txt">401/40101 单飞防并发重复弹窗跳登录</text>
+  <text x="840" y="194" class="txt-muted">40302 越权 / 40902 文档锁统一提示</text>
+
+  <line x1="992" y1="161" x2="1016" y2="161" class="line-arrow" />
+
+  <rect x="1020" y="112" width="296" height="98" rx="6" class="node-mini" />
+  <text x="1168" y="135" class="card-title">侧边栏按角色渲染（AdminLayout）</text>
+  <text x="1168" y="156" class="txt">admin：全功能 + 账号管理</text>
+  <text x="1168" y="175" class="txt">editor：问答 / 文档 / 反馈 / 字典</text>
+  <text x="1168" y="194" class="txt-muted">staff：问答 + 文档只读 + 反馈列表</text>
+
+  <!-- Down Arrow 1 -->
+  <polygon points="664,231 688,231 688,245 698,245 676,261 654,245 664,245" class="block-arrow" />
+
+  <!-- Layer 2: Four Core Workbenches -->
+  <rect x="16" y="266" width="1320" height="546" rx="10" class="layer-box" />
+  <text x="676" y="292" class="layer-hdr">2. 四大核心业务工作台（桌面端中后台功能矩阵）</text>
+
+  <!-- Workbench 1: Internal Chat (Top-Left) -->
+  <rect x="36" y="306" width="630" height="242" rx="6" class="card-white" />
+  <rect x="36" y="306" width="630" height="32" rx="6" class="node-mini" />
+  <text x="351" y="327" class="card-title">工作台 1：内部问答（views/chat/InternalChatPage.vue · stores/bChat.ts）</text>
+  <rect x="52" y="348" width="598" height="28" rx="5" class="card" />
+  <text x="351" y="366" class="sub-title">视角切换（ElSegmented）：all(全部) | public(模拟C端·橙条提示) | internal(仅内部)</text>
+  <text x="54" y="398" class="txt-l">• 复用 @travel-kb/shared 的 sse.ts、MarkdownRenderer 与 CitationCardList(mode="b_end")</text>
+  <text x="54" y="422" class="txt-l">• 溯源卡片标示 [内部资料] / [公开资料] 徽章，支持「查看原文档」直达 /b/documents?openDocId=...</text>
+  <text x="54" y="446" class="txt-l">• 内部图片鉴权加载：Blob(Bearer+LRU缓存) 或 /common/images/sign(purpose="online") 短时 URL</text>
+  <text x="54" y="470" class="txt-l">• 非阻塞自校验：done.verification_warning 渲染琥珀警示条 + 「基于来源重新核对」(strict_verify)</text>
+  <text x="54" y="494" class="txt-l">• D3 历史失效降级：保留已生成正文，失效引用提示「来源资料已更新或下架」；支持内部 👍/👎 纠错</text>
+  <text x="54" y="518" class="txt-l">• 左侧 260px 历史会话栏（新建 / 切换 / 清空 / 删除）+ 目的地/品类筛选 + 默认开启联网开关</text>
+
+  <!-- Workbench 2: Document Management (Top-Right) -->
+  <rect x="686" y="306" width="630" height="242" rx="6" class="card-white" />
+  <rect x="686" y="306" width="630" height="32" rx="6" class="node-mini" />
+  <text x="1001" y="327" class="card-title">工作台 2：知识库管理（views/documents/DocumentListPage.vue）</text>
+  <rect x="702" y="348" width="598" height="28" rx="5" class="card" />
+  <text x="1001" y="366" class="sub-title">多维筛选(关键词/目的地/品类/可见性/生效态/解析态) + 临期(≤7天橙标) / 过期(红标)高亮</text>
+  <text x="704" y="398" class="txt-l">• UploadDocDialog：单文件/批量拖拽上传（校验 .docx/.pdf/.md/.txt、≤50MB 与 valid_to≥valid_from）</text>
+  <text x="704" y="422" class="txt-l">• 解析状态轮询机：页内含 pending/processing 时每 5s 自动静默刷新，全终态或切页自动清除</text>
+  <text x="704" y="446" class="txt-l">• DocumentDetailDrawer（5 Tab 懒加载）：标准 MD 预览 | 切片列表 | 图片网格 | 图谱三元组 | 版本历史</text>
+  <text x="704" y="470" class="txt-l">• D4 管理预览：详情抽屉看图显式传 purpose="admin_preview"，支持历史/禁用/过期文档预览</text>
+  <text x="704" y="494" class="txt-l">• 全生命周期操作：更新版本(原子替换) · 热改元数据(不重算向量) · 启停开关 · 失败重试 · 级联删除</text>
+  <text x="704" y="518" class="txt-l">• 支持 Query 联动：?openDocId=123 自动开详情抽屉，?action=upload 预填元数据打开上传弹窗</text>
+
+  <!-- Workbench 3: Feedback & Knowledge Gap Board (Bottom-Left) -->
+  <rect x="36" y="562" width="630" height="234" rx="6" class="card-white" />
+  <rect x="36" y="562" width="630" height="32" rx="6" class="node-mini" />
+  <text x="351" y="583" class="card-title">工作台 3：反馈与知识缺口看板（views/feedback/FeedbackBoardPage.vue）</text>
+  <rect x="52" y="604" width="598" height="28" rx="5" class="card" />
+  <text x="351" y="622" class="sub-title">近 7/30 天 4 指标卡：总问答量 | 点赞率 | 点踩率(待处理红点) | 联网搜索占比</text>
+  <text x="54" y="654" class="txt-l">• FeedbackCharts（ECharts 5）：点踩原因分布环形饼图 + 高频触发联网/知识缺口主题横向柱图</text>
+  <text x="54" y="678" class="txt-l">• FeedbackDetailDrawer（仅 admin/editor 可见，D3 强制记录 feedback_audit_view 审计日志）：</text>
+  <text x="54" y="700" class="txt-l">  直读不可变消息快照（原多轮上下文 + 完整回答 + 当时命中的切片、图谱与联网结果）</text>
+  <text x="54" y="726" class="txt-l">• 一键治理闭环：去编辑关联文档（跳 /b/documents?openDocId=...）或新建补充文档（?action=upload）</text>
+  <text x="54" y="750" class="txt-l">• HandleFeedbackDialog：填写 handle_note 标记「已处理 / 已忽略」，完成运营反馈闭环</text>
+
+  <!-- Workbench 4: Dict & User Management (Bottom-Right) -->
+  <rect x="686" y="562" width="630" height="234" rx="6" class="card-white" />
+  <rect x="686" y="562" width="630" height="32" rx="6" class="node-mini" />
+  <text x="1001" y="583" class="card-title">工作台 4：基础字典与账号管理（views/system/SystemSettingsPage.vue）</text>
+  <rect x="702" y="604" width="598" height="28" rx="5" class="card" />
+  <text x="1001" y="622" class="sub-title">3 Tab 权限分治：目的地三级树(admin/editor) | 品类子标签(admin/editor) | 账号管理(仅 admin)</text>
+  <text x="704" y="654" class="txt-l">• DestinationTreePanel（ElTree）：省 → 市 → 景区三级树 CRUD，维护别名 aliases、排序与启停</text>
+  <text x="704" y="678" class="txt-l">• 引用防误删：删除含子节点或关联文档的目的地时拦截 40004 并弹窗明确告知迁移/解绑</text>
+  <text x="704" y="702" class="txt-l">• CategoryTagPanel：左侧固定五大品类（交通/景点/线路/美食/酒店），右侧维护子标签增删改排</text>
+  <text x="704" y="726" class="txt-l">• UserManagePanel（v-if="isAdmin"）：账号列表、新增账号、编辑角色、启停(禁停自己)、重置密码</text>
+  <text x="704" y="750" class="txt-l">• staff 角色自动隐藏本菜单，直输 /b/system 由路由守卫拦截重定向回 /b/chat</text>
+
+  <!-- Down Arrow 2 -->
+  <polygon points="664,817 688,817 688,831 698,831 676,847 654,831 664,831" class="block-arrow" />
+
+  <!-- Layer 3: Shared Package & Backend APIs -->
+  <rect x="16" y="852" width="1320" height="224" rx="10" class="layer-box" />
+  <text x="676" y="878" class="layer-hdr">3. 跨端共享包与后端接口对接层（packages/shared + /api/v1/b/* + /api/v1/common/images/*）</text>
+
+  <!-- Shared Package Strip -->
+  <rect x="36" y="892" width="1280" height="46" rx="6" class="node-mini" />
+  <text x="676" y="912" class="sub-title">@travel-kb/shared（frontend/packages/shared/src/）</text>
+  <text x="676" y="930" class="txt">api/http.ts (Axios拆包/JWT) · api/sse.ts (fetch流式) · api/commonImages.ts (Blob/短时签名) · MarkdownRenderer.vue · CitationCardList.vue · ImagePreviewBridge.ts</text>
+
+  <!-- 7 API Cards -->
+  <rect x="37" y="950" width="174" height="108" rx="6" class="card-white" />
+  <text x="124" y="974" class="card-title">认证 bAuth.ts</text>
+  <text x="124" y="996" class="txt">/api/v1/b/auth/</text>
+  <text x="124" y="1016" class="txt">login · logout</text>
+  <text x="124" y="1036" class="txt-muted">me · password</text>
+
+  <rect x="221" y="950" width="174" height="108" rx="6" class="card-white" />
+  <text x="308" y="974" class="card-title">账号 bUsers.ts</text>
+  <text x="308" y="996" class="txt">/api/v1/b/users*</text>
+  <text x="308" y="1016" class="txt">CRUD · /{id}/status</text>
+  <text x="308" y="1036" class="txt-muted">reset-password (admin)</text>
+
+  <rect x="405" y="950" width="174" height="108" rx="6" class="card-white" />
+  <text x="492" y="974" class="card-title">字典 bDict.ts</text>
+  <text x="492" y="996" class="txt">/api/v1/b/dict/</text>
+  <text x="492" y="1016" class="txt">destinations/tree</text>
+  <text x="492" y="1036" class="txt-muted">destinations · tags</text>
+
+  <rect x="589" y="950" width="174" height="108" rx="6" class="card-white" />
+  <text x="676" y="974" class="card-title">文档 bDocs.ts</text>
+  <text x="676" y="996" class="txt">/api/v1/b/documents*</text>
+  <text x="676" y="1016" class="txt">单/批量 · 5 Tab 详情</text>
+  <text x="676" y="1036" class="txt-muted">换版/热改/启停/重试/删</text>
+
+  <rect x="773" y="950" width="174" height="108" rx="6" class="card-white" />
+  <text x="860" y="974" class="card-title">问答 bChat.ts</text>
+  <text x="860" y="996" class="txt">/api/v1/b/chat/</text>
+  <text x="860" y="1016" class="txt">completions (SSE)</text>
+  <text x="860" y="1036" class="txt-muted">sessions* · /clear</text>
+
+  <rect x="957" y="950" width="174" height="108" rx="6" class="card-white" />
+  <text x="1044" y="974" class="card-title">反馈 bFeedback.ts</text>
+  <text x="1044" y="996" class="txt">/api/v1/b/feedback*</text>
+  <text x="1044" y="1016" class="txt">stats · list · /{id}</text>
+  <text x="1044" y="1036" class="txt-muted">/{id}/handle · submit</text>
+
+  <rect x="1141" y="950" width="174" height="108" rx="6" class="card-white" />
+  <text x="1228" y="974" class="card-title">图片鉴权代理</text>
+  <text x="1228" y="996" class="txt">/api/v1/common/</text>
+  <text x="1228" y="1016" class="txt">images/{image_key}</text>
+  <text x="1228" y="1036" class="txt-muted">POST images/sign</text>
+</svg>
+</body>
+</html>

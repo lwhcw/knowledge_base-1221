@@ -14,42 +14,26 @@
   `sign_image_token()`、`verify_image_token()`、`compute_public_image_cache_control()`
 """
 
+import base64
 import hashlib
 import hmac
 import time
 import uuid
-from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
+import bcrypt
 import jwt
-from passlib.context import CryptContext
 
 from app.core.config import get_settings
 from app.core.exceptions import BusinessError, ErrorCode
+from app.schemas.auth import RequestContext
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+BCRYPT_ROUNDS = 12
 
 ClientType = Literal["c_end", "b_end"]
 Visibility = Literal["public", "internal"]
 ImageSignPurpose = Literal["online", "admin_preview"]
-
-
-@dataclass(frozen=True)
-class RequestContext:
-    """不可变请求权限上下文。
-
-    红线 1 约束：仅允许由服务端鉴权依赖构造，严禁从前端请求参数直接反序列化。
-    使用 `frozen=True` 与 `tuple` 防止业务层意外篡改 `access_scope`。
-    """
-
-    client_type: ClientType
-    access_scope: tuple[Visibility, ...]
-    user_id: int | None = None
-    username: str | None = None
-    role: str | None = None
-    visitor_id: str | None = None
-    jti: str | None = None
 
 
 def build_c_context(visitor_id: str) -> RequestContext:
@@ -127,15 +111,22 @@ def resolve_effective_scope(
 
 
 def hash_password(plain_password: str) -> str:
-    """使用 bcrypt 对明文密码生成带盐哈希。
+    """使用原生 bcrypt 对明文密码生成带盐哈希（cost=12，禁止隐式截断）。
 
     Args:
-        plain_password: 用户输入的明文密码。
+        plain_password: 用户输入的明文密码（UTF-8 编码不超过 72 字节且不含 NUL）。
 
     Returns:
-        可直接持久化至 `sys_user.password_hash` 的哈希字符串。
+        可直接持久化至 `sys_user.password_hash` 的 UTF-8 哈希字符串。
+
+    Raises:
+        ValueError: 当明文包含 NUL 字节或 UTF-8 编码长度超过 bcrypt 72 字节上限时抛出。
     """
-    return pwd_context.hash(plain_password)
+    raw = plain_password.encode("utf-8")
+    # bcrypt 算法硬上限 72 字节；拒绝超长或含 NUL 密码，避免静默截断造成弱校验
+    if len(raw) > 72 or "\x00" in plain_password:
+        raise ValueError("密码包含非法字符或长度超过 72 字节上限")
+    return bcrypt.hashpw(raw, bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode("utf-8")
 
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
@@ -148,7 +139,13 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
     Returns:
         匹配返回 `True`，否则返回 `False`。
     """
-    return pwd_context.verify(plain_password, password_hash)
+    raw = plain_password.encode("utf-8")
+    if len(raw) > 72 or "\x00" in plain_password or not password_hash:
+        return False
+    try:
+        return bcrypt.checkpw(raw, password_hash.encode("utf-8"))
+    except ValueError:
+        return False
 
 
 def create_access_token(user_id: int, username: str, role: str) -> tuple[str, str, int]:
@@ -193,9 +190,22 @@ def decode_access_token(token: str) -> dict:
     """
     settings = get_settings()
     try:
-        return jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
-    except jwt.PyJWTError as exc:
+        claims = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM],
+                            options={"require": ["sub", "iat", "exp", "jti"]})
+        if not isinstance(claims["sub"], str) or not 0 < int(claims["sub"]) < 2**63:
+            raise ValueError("非法账号 ID")
+        if not isinstance(claims["jti"], str) or not claims["jti"]:
+            raise ValueError("非法令牌 ID")
+        return claims
+    except (jwt.PyJWTError, ValueError, TypeError) as exc:
         raise BusinessError(ErrorCode.UNAUTHORIZED, "登录凭证无效或已过期") from exc
+
+
+def _image_signature(secret: str, image_key: str, purpose: ImageSignPurpose, expiry: int) -> bytes:
+    """按 M07 契约用域分离密钥生成 URL 安全的签名字节。"""
+    key = hashlib.sha256(f"{secret}:image_sign_v1".encode()).digest()
+    message = f"img:{purpose}:{image_key}:{expiry}".encode()
+    return base64.urlsafe_b64encode(hmac.digest(key, message, "sha256")).rstrip(b"=")
 
 
 def sign_image_token(
@@ -214,14 +224,13 @@ def sign_image_token(
         ttl_seconds: 可选的有效期秒数；默认读取 `Settings.IMAGE_SIGN_TTL_SECONDS`。
 
     Returns:
-        二元组 `(token, exp_ts)`，`token` 格式为 `{purpose}.{exp_ts}.{hmac_hex}`。
+        二元组 `(token, exp_ts)`，签名部分采用无填充的 URL 安全 Base64。
     """
     settings = get_settings()
     ttl = ttl_seconds if ttl_seconds is not None else settings.IMAGE_SIGN_TTL_SECONDS
     exp_ts = int(time.time()) + ttl
     # 使用固定域前缀 "img:" 与 purpose 参与摘要，隔离其他 HMAC 场景及跨用途重放
-    msg = f"img:{purpose}:{image_key}:{exp_ts}".encode("utf-8")
-    sig = hmac.new(settings.JWT_SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    sig = _image_signature(settings.JWT_SECRET_KEY, image_key, purpose, exp_ts).decode("ascii")
     return f"{purpose}.{exp_ts}.{sig}", exp_ts
 
 
@@ -242,7 +251,7 @@ def verify_image_token(
     """
     settings = get_settings()
     parts = token.split(".", 2)
-    if len(parts) != 3:
+    if len(parts) != 3 or len(token) > 100:
         return False, None
     purpose_str, exp_str, sig = parts
     if purpose_str not in ("online", "admin_preview"):
@@ -255,10 +264,11 @@ def verify_image_token(
         return False, None
     if exp_ts < int(time.time()):
         return False, None
-    msg = f"img:{purpose_str}:{image_key}:{exp_ts}".encode("utf-8")
-    expected = hmac.new(settings.JWT_SECRET_KEY.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    if exp_str != str(exp_ts) or len(sig) != 43:
+        return False, None
+    expected = _image_signature(settings.JWT_SECRET_KEY, image_key, purpose_str, exp_ts)
     # 使用恒定时间比较，防止基于响应耗时的时序侧信道攻击推测 HMAC 签名
-    if not hmac.compare_digest(sig, expected):
+    if not hmac.compare_digest(sig.encode("utf-8"), expected):
         return False, None
     return True, purpose_str  # type: ignore[return-value]
 

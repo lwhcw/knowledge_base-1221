@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>M04 文档入库流水线模块流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #eaf6ff;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  }
+  svg {
+    display: block;
+    background: #eaf6ff;
+  }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1070" viewBox="0 0 1440 1070">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e293b" />
+    </marker>
+    <style>
+      text { font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif; }
+      .main-title { font-size: 26px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .sub-title { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+      .layer-box { fill: #b8def8; stroke: #1e293b; stroke-width: 2; }
+      .layer-title { font-size: 16px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .card-box { fill: #f0f8ff; stroke: #1e293b; stroke-width: 1.5; }
+      .card-white { fill: #ffffff; stroke: #1e293b; stroke-width: 1.5; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .card-title-c { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .card-text { font-size: 12px; font-weight: 400; fill: #1e293b; }
+      .card-text-c { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+      .mini-box { fill: #c7e5fb; stroke: #1e293b; stroke-width: 1.2; }
+      .mini-title { font-size: 13px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .mini-text { font-size: 11.5px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+      .note-bar { font-size: 12px; font-weight: 600; fill: #0f172a; text-anchor: middle; }
+      .flow-line { stroke: #1e293b; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .block-arrow { fill: #0f172a; }
+    </style>
+  </defs>
+
+  <!-- 标题区 -->
+  <text x="720" y="32" class="main-title">M04 文档入库流水线模块流程图</text>
+  <text x="720" y="56" class="sub-title">Celery 双队列调度 · 统一转标准 MD(零 Base64) · 向量/图谱双路预写 · D1 权威生效点原子换版</text>
+
+  <!-- ==================== Layer 1: 任务触发层 ==================== -->
+  <rect x="16" y="74" width="1408" height="122" rx="10" class="layer-box" />
+  <text x="720" y="98" class="layer-title">任务触发与并发锁控制层（backend/app/tasks/celery_app.py · ingest_tasks.py）</text>
+
+  <rect x="36" y="110" width="445" height="72" rx="6" class="card-white" />
+  <text x="258" y="131" class="card-title-c">ingest_queue（耗时文档入库队列）</text>
+  <text x="258" y="150" class="card-text-c">ingest_document_task(doc_id, ver, is_replace, trace_id)</text>
+  <text x="258" y="168" class="card-text-c">3 次指数退避(30/60/120s) · 软/硬超时 900s / 960s</text>
+
+  <rect x="497" y="110" width="445" height="72" rx="6" class="card-white" />
+  <text x="719" y="131" class="card-title-c">maintenance_queue（轻量维护清理队列）</text>
+  <text x="719" y="150" class="card-text-c">cleanup_old_version_task · delete_document_assets_task</text>
+  <text x="719" y="168" class="card-text-c">sync_metadata_task（持锁重读 MySQL 最新元数据防乱序）</text>
+
+  <rect x="958" y="110" width="446" height="72" rx="6" class="card-white" />
+  <text x="1181" y="131" class="card-title-c">Redis 分布式锁与幂等预清理</text>
+  <text x="1181" y="150" class="card-text-c">锁 tk:lock:doc:{doc_id}（TTL 600s + 看门狗 200s 续期）</text>
+  <text x="1181" y="168" class="card-text-c">启动前预清理本版本潜在残余切片/图谱/图片，保障重试幂等</text>
+
+  <!-- Block Arrow 1 -> 2 -->
+  <polygon points="710,198 730,198 730,214 742,214 720,230 698,214 710,214" class="block-arrow" />
+
+  <!-- ==================== Layer 2: 统一转标准 MD 层 ==================== -->
+  <rect x="16" y="232" width="1408" height="190" rx="10" class="layer-box" />
+  <text x="720" y="256" class="layer-title">统一转标准 Markdown 与图片归档层（app/ingestion/converter.py · image_processor.py）</text>
+
+  <rect x="36" y="268" width="308" height="138" rx="6" class="card-box" />
+  <text x="52" y="290" class="card-title">.docx / .txt 转换（MarkItDown）</text>
+  <text x="52" y="313" class="card-text">• MarkItDown + python-docx / mammoth</text>
+  <text x="52" y="334" class="card-text">• convert_image 回调抽取 word/media</text>
+  <text x="52" y="355" class="card-text">• 图片直传 MinIO，严禁 MD 残留 Base64</text>
+  <text x="52" y="376" class="card-text">• .txt 规范换行并保持中文章节结构</text>
+
+  <rect x="360" y="268" width="424" height="138" rx="6" class="card-box" />
+  <text x="376" y="290" class="card-title">.pdf 云端 MinerU API v4（PyMuPDF4LLM 自动降级）</text>
+  <text x="376" y="313" class="card-text">• ① /api/v4/file-urls/batch 预签名 PUT 上传(无 Auth 头防 403)</text>
+  <text x="376" y="334" class="card-text">• ② 轮询 /extract-results/batch/{id} → 下载解压 ZIP 提 MD+图</text>
+  <text x="376" y="355" class="card-text">• ③ 零本地显存/内存占用；去重过滤页眉页脚小 Logo</text>
+  <text x="376" y="376" class="card-text">• 降级：无 Token / 超时 / 异常 / internal 内部文档 → PyMuPDF4LLM</text>
+
+  <rect x="800" y="268" width="262" height="138" rx="6" class="card-box" />
+  <text x="816" y="290" class="card-title">.md 规范化器</text>
+  <text x="816" y="313" class="card-text">• utf-8-sig / gb18030 解码</text>
+  <text x="816" y="334" class="card-text">• 提取内联 data:image;base64</text>
+  <text x="816" y="355" class="card-text">• 统一换行符与标题格式</text>
+  <text x="816" y="376" class="card-text">• 外链 http(s) 不拉取防 SSRF</text>
+
+  <line x1="1062" y1="337" x2="1096" y2="337" class="flow-line" />
+
+  <rect x="1098" y="268" width="306" height="138" rx="6" class="card-white" />
+  <text x="1114" y="290" class="card-title">图片去重归档 &amp; MD 落桶</text>
+  <text x="1114" y="313" class="card-text">• SHA-256 同版本去重（≤10MB 白名单）</text>
+  <text x="1114" y="334" class="card-text">• 直传 MinIO kb-images + 写图片表</text>
+  <text x="1114" y="355" class="card-text">• 统一改写 ![alt]({{IMG:img_xxx}})</text>
+  <text x="1114" y="376" class="card-text">• content.md 存入 MinIO kb-parsed-md</text>
+
+  <!-- Block Arrow 2 -> 3 -->
+  <polygon points="710,424 730,424 730,440 742,440 720,456 698,440 710,440" class="block-arrow" />
+
+  <!-- ==================== Layer 3: 结构分块与双路写入层 ==================== -->
+  <rect x="16" y="458" width="1408" height="226" rx="10" class="layer-box" />
+  <text x="720" y="482" class="layer-title">结构感知分块与双路预写入层（chunker.py → vector_writer.py ∥ kg_extractor.py + graph_writer.py）</text>
+
+  <rect x="36" y="494" width="430" height="174" rx="6" class="card-box" />
+  <text x="52" y="516" class="card-title">Markdown 结构感知分块（MarkdownChunker）</text>
+  <text x="52" y="540" class="card-text">1. 按 #–### 标题树构建 section_title 面包屑</text>
+  <text x="52" y="562" class="card-text">2. 表格(≤3000字)与代码块原子保护；超长表按行拆并重复表头</text>
+  <text x="52" y="584" class="card-text">3. 普通文本递归切分：目标 700 字 / 重叠 100 字</text>
+  <text x="52" y="606" class="card-text">4. 超 8000 UTF-8 字节递归续分（零丢失、不截断 {{IMG:...}}）</text>
+  <text x="52" y="628" class="card-text">5. 正则提取去重 image_keys，生成 {doc_id}_v{ver}_{seq:04d}</text>
+  <text x="52" y="650" class="card-text">• 空内容抛 EmptyContentError 直接进入死信（不重试）</text>
+
+  <!-- Fork arrows from Chunker to Top & Bottom parallel paths -->
+  <path d="M 466 581 L 486 581 L 486 534 L 506 534" class="flow-line" />
+  <path d="M 486 581 L 486 628 L 506 628" class="flow-line" />
+
+  <rect x="508" y="494" width="896" height="80" rx="6" class="card-white" />
+  <text x="524" y="516" class="card-title">并行路 A：BGE-M3 向量化与 Milvus 2.5+ 写入（vector_writer.py · 统一以 is_enabled=False 预写）</text>
+  <text x="524" y="538" class="card-text">• 调用 BGE-M3（OpenAI /v1/embeddings，批大小 32）将 section_title + content 编码为 1024 维 dense_vector</text>
+  <text x="524" y="558" class="card-text">• 写入 travel_kb_chunks 时严格省略 sparse_vector → 由 Milvus 2.5+ 原生中文 BM25 Function 自动计算稀疏索引</text>
+
+  <rect x="508" y="588" width="896" height="80" rx="6" class="card-white" />
+  <text x="524" y="610" class="card-title">并行路 B：LLM 旅游图谱抽取与 Neo4j 写入（kg_extractor.py + graph_writer.py · 统一以 is_enabled=False 预写）</text>
+  <text x="524" y="632" class="card-text">• 合并 1500~2500 字窗口调用 LLM_KG_MODEL 抽 6 类实体 / 5 类关系 → 对齐 dict_destination 别名生成确定性 uid</text>
+  <text x="524" y="652" class="card-text">• 零 APOC 静态分组 UNWIND MERGE 写入 Neo4j，关系绑定 doc_id / version / visibility / category / destination_path / 有效期</text>
+
+  <!-- Block Arrow 3 -> 4 -->
+  <polygon points="710,686 730,686 730,702 742,702 720,718 698,702 710,702" class="block-arrow" />
+
+  <!-- ==================== Layer 4: D1 权威生效与清理层 ==================== -->
+  <rect x="16" y="720" width="1408" height="162" rx="10" class="layer-box" />
+  <text x="720" y="744" class="layer-title">D1 权威生效点切换与旧版清理层（app/ingestion/pipeline.py · 零真空、零重复召回）</text>
+
+  <rect x="36" y="756" width="244" height="84" rx="5" class="mini-box" />
+  <text x="158" y="777" class="mini-title">① 确认新版可读</text>
+  <text x="158" y="795" class="mini-text">确认切片/图谱/图片均落盘</text>
+  <text x="158" y="811" class="mini-text">若文档启用，新版置 is_enabled=True</text>
+  <text x="158" y="827" class="mini-text">（此时旧版继续在线服务）</text>
+  <line x1="280" y1="798" x2="310" y2="798" class="flow-line" />
+
+  <rect x="312" y="756" width="286" height="84" rx="5" class="mini-box" />
+  <text x="455" y="777" class="mini-title">② 单 MySQL 事务提交（唯一生效点）</text>
+  <text x="455" y="795" class="mini-text">原子更新 current_version &amp; parse_status=ready</text>
+  <text x="455" y="811" class="mini-text">新版置 active · 旧版置 archived</text>
+  <text x="455" y="827" class="mini-text">提交前失败保留旧版；提交后不可回滚</text>
+  <line x1="598" y1="798" x2="628" y2="798" class="flow-line" />
+
+  <rect x="630" y="756" width="222" height="84" rx="5" class="mini-box" />
+  <text x="741" y="777" class="mini-title">③ 逻辑失效缓存</text>
+  <text x="741" y="795" class="mini-text">INCR tk:cache:qa:epoch</text>
+  <text x="741" y="811" class="mini-text">异常重试 2 次记告警日志</text>
+  <text x="741" y="827" class="mini-text">M05 实时核验兜底安全边界</text>
+  <line x1="852" y1="798" x2="882" y2="798" class="flow-line" />
+
+  <rect x="884" y="756" width="224" height="84" rx="5" class="mini-box" />
+  <text x="996" y="777" class="mini-title">④ 立即屏蔽旧版本</text>
+  <text x="996" y="795" class="mini-text">Milvus &amp; Neo4j 旧版置</text>
+  <text x="996" y="811" class="mini-text">is_enabled = False</text>
+  <text x="996" y="827" class="mini-text">清临时目录并释放分布式锁</text>
+  <line x1="1108" y1="798" x2="1138" y2="798" class="flow-line" />
+
+  <rect x="1140" y="756" width="264" height="84" rx="5" class="mini-box" />
+  <text x="1272" y="777" class="mini-title">⑤ 异步清理旧切片与孤立点</text>
+  <text x="1272" y="795" class="mini-text">派发 cleanup_old_version_task</text>
+  <text x="1272" y="811" class="mini-text">二次确认 archived 且 ≠current_ver</text>
+  <text x="1272" y="827" class="mini-text">删旧切片 + Neo4j 候选集孤立点 + 旧图</text>
+
+  <text x="720" y="866" class="note-bar">容错与死信边界：提交前失败回滚新版禁用并指数退避重试（3次耗尽清理残余标 failed）；提交后崩溃重入自动续做 ③~⑤</text>
+
+  <!-- Block Arrow 4 -> 5 -->
+  <polygon points="710,884 730,884 730,900 742,900 720,916 698,900 710,900" class="block-arrow" />
+
+  <!-- ==================== Layer 5: 数据存储层 ==================== -->
+  <rect x="16" y="918" width="1408" height="132" rx="10" class="layer-box" />
+  <text x="720" y="942" class="layer-title">数据存储层</text>
+
+  <rect x="36" y="954" width="262" height="80" rx="6" class="card-white" />
+  <text x="167" y="976" class="card-title-c">MinIO (Private)</text>
+  <text x="167" y="996" class="card-text-c">kb-raw-docs · kb-parsed-md</text>
+  <text x="167" y="1015" class="card-text-c">kb-images（旧版清理保留原文/MD）</text>
+
+  <rect x="312" y="954" width="262" height="80" rx="6" class="card-white" />
+  <text x="443" y="976" class="card-title-c">Milvus 2.5+</text>
+  <text x="443" y="996" class="card-text-c">travel_kb_chunks（1024维稠密）</text>
+  <text x="443" y="1015" class="card-text-c">原生中文 BM25 稀疏索引</text>
+
+  <rect x="588" y="954" width="262" height="80" rx="6" class="card-white" />
+  <text x="719" y="976" class="card-title-c">Neo4j 5.x</text>
+  <text x="719" y="996" class="card-text-c">6 类实体节点 · 5 类关系边</text>
+  <text x="719" y="1015" class="card-text-c">按被删边端点候选集清孤立点</text>
+
+  <rect x="864" y="954" width="262" height="80" rx="6" class="card-white" />
+  <text x="995" y="976" class="card-title-c">MySQL 8.0</text>
+  <text x="995" y="996" class="card-text-c">kb_document* 事务权威账本</text>
+  <text x="995" y="1015" class="card-text-c">dict_destination 别名归一化</text>
+
+  <rect x="1140" y="954" width="264" height="80" rx="6" class="card-white" />
+  <text x="1272" y="976" class="card-title-c">Redis</text>
+  <text x="1272" y="996" class="card-text-c">分布式锁 tk:lock:doc:{doc_id}</text>
+  <text x="1272" y="1015" class="card-text-c">全局缓存版本 tk:cache:qa:epoch</text>
+</svg>
+</body>
+</html>

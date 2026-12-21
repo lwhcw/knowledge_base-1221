@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>M06 会话与记忆模块流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #eaf6ff;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  }
+  svg { display: block; }
+  .title { font-size: 26px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .subtitle { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+  .layer-box { fill: #b8def8; stroke: #1e293b; stroke-width: 2; }
+  .layer-title { font-size: 16px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .card-box { fill: #f0f8ff; stroke: #1e293b; stroke-width: 1.5; }
+  .card-box-white { fill: #ffffff; stroke: #1e293b; stroke-width: 1.5; }
+  .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+  .card-title-c { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .card-text { font-size: 12px; font-weight: 400; fill: #1e293b; }
+  .card-text-c { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+  .card-muted { font-size: 11.5px; font-weight: 400; fill: #334155; }
+  .card-muted-c { font-size: 11.5px; font-weight: 400; fill: #334155; text-anchor: middle; }
+  .node-box { fill: #c7e5fb; stroke: #1e293b; stroke-width: 1.2; }
+  .node-text { font-size: 12px; font-weight: 600; fill: #0f172a; text-anchor: middle; }
+  .node-sub { font-size: 11px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+  .arrow-line { stroke: #0f172a; stroke-width: 1.5; fill: none; }
+  .block-arrow { fill: #0f172a; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="924" viewBox="0 0 1360 924">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a" />
+    </marker>
+  </defs>
+
+  <!-- 主标题 -->
+  <text x="680" y="32" class="title">M06 会话与记忆模块流程图</text>
+  <text x="680" y="54" class="subtitle">双端会话生命周期管理 · D2 访客/用户归属强隔离 · D3 三路隔离处理（普通历史页 / 模型多轮记忆 / B 端反馈审计）</text>
+
+  <!-- ==================== Layer 1: 双端调用入口 ==================== -->
+  <rect x="16" y="70" width="1328" height="122" rx="10" class="layer-box" />
+  <text x="680" y="96" class="layer-title">双端调用入口层（鉴权上下文由服务端强制注入）</text>
+
+  <!-- C 端入口 -->
+  <rect x="34" y="108" width="636" height="72" rx="6" class="card-box-white" />
+  <text x="50" y="130" class="card-title">C 端匿名会话入口（backend/app/api/v1/c_chat.py）</text>
+  <text x="50" y="150" class="card-text">路由：/api/v1/c/chat/sessions*  |  /api/v1/c/chat/messages/{message_id}/citations/{index}</text>
+  <text x="50" y="169" class="card-muted">鉴权：Header X-Session-Id → 派生并绑定 visitor_id  |  client_type="c_end" · access_scope=["public"]</text>
+
+  <!-- B 端入口 -->
+  <rect x="690" y="108" width="636" height="72" rx="6" class="card-box-white" />
+  <text x="706" y="130" class="card-title">B 端掌柜会话入口（backend/app/api/v1/b_chat.py）</text>
+  <text x="706" y="150" class="card-text">路由：/api/v1/b/chat/sessions*  |  /api/v1/b/chat/messages/{message_id}/citations/{index}</text>
+  <text x="706" y="169" class="card-muted">鉴权：Authorization: Bearer &lt;JWT&gt; → 绑定 user_id  |  client_type="b_end" · scope=["public","internal"]</text>
+
+  <!-- 向下粗箭头 1 -->
+  <polygon points="670,198 690,198 690,214 700,214 680,232 660,214 670,214" class="block-arrow" />
+
+  <!-- ==================== Layer 2: 归属校验与会话管理层 ==================== -->
+  <rect x="16" y="238" width="1328" height="174" rx="10" class="layer-box" />
+  <text x="680" y="264" class="layer-title">归属校验与会话管理层（backend/app/services/session_service.py · schemas/session.py）</text>
+
+  <!-- 统一归属校验条 -->
+  <rect x="34" y="276" width="1292" height="58" rx="6" class="card-box" />
+  <text x="50" y="295" class="card-title">D2 统一归属强校验（get_session_or_raise）</text>
+  <!-- 4 mini nodes -->
+  <rect x="372" y="286" width="204" height="38" rx="5" class="node-box" />
+  <text x="474" y="303" class="node-text">查 chat_sessions 记录</text>
+  <text x="474" y="318" class="node-sub">不存在或 is_deleted → 40401</text>
+  <line x1="576" y1="305" x2="600" y2="305" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="604" y="286" width="194" height="38" rx="5" class="node-box" />
+  <text x="701" y="303" class="node-text">校验端侧隔离</text>
+  <text x="701" y="318" class="node-sub">session.client_type == ctx</text>
+  <line x1="798" y1="305" x2="822" y2="305" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="826" y="286" width="268" height="38" rx="5" class="node-box" />
+  <text x="960" y="303" class="node-text">校验访客 / 用户归属</text>
+  <text x="960" y="318" class="node-sub">C端 visitor_id 匹配 / B端 user_id 匹配</text>
+  <line x1="1094" y1="305" x2="1118" y2="305" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1122" y="286" width="188" height="38" rx="5" class="node-box" />
+  <text x="1216" y="303" class="node-text">放行 / 越权拦截</text>
+  <text x="1216" y="318" class="node-sub">跨端/跨访客/跨人返 40301</text>
+
+  <!-- 5 个会话管理子卡片 -->
+  <rect x="34" y="344" width="248" height="56" rx="6" class="card-box-white" />
+  <text x="158" y="364" class="card-title-c">新建 / 列表查询</text>
+  <text x="158" y="381" class="card-text-c">create_session / list_sessions</text>
+  <text x="158" y="395" class="card-muted-c">C端 session_ids≤50 强取交集</text>
+
+  <rect x="295" y="344" width="248" height="56" rx="6" class="card-box-white" />
+  <text x="419" y="364" class="card-title-c">重命名 / 默认筛选</text>
+  <text x="419" y="381" class="card-text-c">update_session</text>
+  <text x="419" y="395" class="card-muted-c">title 1~50字 · 目的地/品类</text>
+
+  <rect x="556" y="344" width="248" height="56" rx="6" class="card-box-white" />
+  <text x="680" y="364" class="card-title-c">清空会话（不物理删）</text>
+  <text x="680" y="381" class="card-text-c">clear_session</text>
+  <text x="680" y="395" class="card-muted-c">仅写 cleared_at · 保留反馈证据</text>
+
+  <rect x="817" y="344" width="248" height="56" rx="6" class="card-box-white" />
+  <text x="941" y="364" class="card-title-c">软删除会话</text>
+  <text x="941" y="381" class="card-text-c">delete_session</text>
+  <text x="941" y="395" class="card-muted-c">置 is_deleted=true · 不删消息</text>
+
+  <rect x="1078" y="344" width="248" height="56" rx="6" class="card-box-white" />
+  <text x="1202" y="364" class="card-title-c">首轮异步生成标题</text>
+  <text x="1202" y="381" class="card-text-c">auto_generate_title (BGTask)</text>
+  <text x="1202" y="395" class="card-muted-c">light LLM 5s / 降级 query[:18]</text>
+
+  <!-- 向下粗箭头 2 -->
+  <polygon points="670,418 690,418 690,434 700,434 680,452 660,434 670,434" class="block-arrow" />
+
+  <!-- ==================== Layer 3: D3 三路隔离处理层 ==================== -->
+  <rect x="16" y="458" width="1328" height="296" rx="10" class="layer-box" />
+  <text x="680" y="484" class="layer-title">D3 三路隔离处理层（严格分离普通历史展示、模型多轮记忆与授权审计证据）</text>
+
+  <!-- 路径 1：普通历史页 -->
+  <rect x="34" y="496" width="1292" height="80" rx="6" class="card-box-white" />
+  <text x="50" y="517" class="card-title">路径 1 · 普通历史页 &amp; 溯源详情（list_messages / get_citation_detail）</text>
+
+  <rect x="50" y="526" width="206" height="40" rx="5" class="node-box" />
+  <text x="153" y="543" class="node-text">过滤 created_at &gt; cleared_at</text>
+  <text x="153" y="558" class="node-sub">保留已生成回答正文 content</text>
+  <line x1="256" y1="546" x2="280" y2="546" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="284" y="526" width="234" height="40" rx="5" class="node-box" />
+  <text x="401" y="543" class="node-text">提取 (doc_id, version)</text>
+  <text x="401" y="558" class="node-sub">批量查 MySQL 核验当前权限/时效</text>
+  <line x1="518" y1="546" x2="542" y2="546" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="546" y="526" width="268" height="40" rx="5" class="node-box" />
+  <text x="680" y="543" class="node-text">失效 / 越权引用卡片脱敏</text>
+  <text x="680" y="558" class="node-sub">替换为「来源资料已更新或下架」</text>
+  <line x1="814" y1="546" x2="838" y2="546" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="842" y="526" width="214" height="40" rx="5" class="node-box" />
+  <text x="949" y="543" class="node-text">同步剔除失效图谱条目</text>
+  <text x="949" y="558" class="node-sub">不向普通页面泄露原 snippet</text>
+  <line x1="1056" y1="546" x2="1080" y2="546" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1084" y="526" width="226" height="40" rx="5" class="node-box" />
+  <text x="1197" y="543" class="node-text">溯源详情 /citations/{idx}</text>
+  <text x="1197" y="558" class="node-sub">二次核验 · 失效返 40301/40401</text>
+
+  <!-- 路径 2：模型多轮记忆 -->
+  <rect x="34" y="586" width="1292" height="80" rx="6" class="card-box-white" />
+  <text x="50" y="607" class="card-title">路径 2 · 模型多轮记忆滑窗（load_window_messages → 供 M05 LangGraph 调用）</text>
+
+  <rect x="50" y="616" width="210" height="40" rx="5" class="node-box" />
+  <text x="155" y="633" class="node-text">读最近 12 条（6 轮）</text>
+  <text x="155" y="648" class="node-sub">强制 created_at &gt; cleared_at</text>
+  <line x1="260" y1="636" x2="284" y2="636" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="288" y="616" width="240" height="40" rx="5" class="node-box" />
+  <text x="408" y="633" class="node-text">effective_scope 严格隔离</text>
+  <text x="408" y="648" class="node-sub">仅保留历史范围 ⊆ 当前有效范围</text>
+  <line x1="528" y1="636" x2="552" y2="636" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="556" y="616" width="276" height="40" rx="5" class="node-box" />
+  <text x="694" y="633" class="node-text">核验 source_doc_refs 实时状态</text>
+  <text x="694" y="648" class="node-sub">任一撤回/转内部则整轮剔除</text>
+  <line x1="832" y1="636" x2="856" y2="636" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="860" y="616" width="222" height="40" rx="5" class="node-box" />
+  <text x="971" y="633" class="node-text">6 轮 / 2000 Token 滑窗</text>
+  <text x="971" y="648" class="node-sub">反向累加裁剪 · 单条超600字截断</text>
+  <line x1="1082" y1="636" x2="1106" y2="636" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1110" y="616" width="200" height="40" rx="5" class="node-box" />
+  <text x="1210" y="633" class="node-text">输出 ContextMessageDTO</text>
+  <text x="1210" y="648" class="node-sub">仅 {role, content} 无引用体</text>
+
+  <!-- 路径 3：反馈审计 -->
+  <rect x="34" y="676" width="1292" height="66" rx="6" class="card-box" />
+  <text x="50" y="696" class="card-title">路径 3 · 反馈审计证据溯源（get_message_with_context → 供 M08 授权调用）</text>
+
+  <rect x="50" y="704" width="268" height="30" rx="5" class="node-box" />
+  <text x="184" y="723" class="node-text">校验 B 端授权角色（admin / editor）</text>
+  <line x1="318" y1="719" x2="346" y2="719" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="350" y="704" width="276" height="30" rx="5" class="node-box" />
+  <text x="488" y="723" class="node-text">忽略 cleared_at 与 is_deleted 限制</text>
+  <line x1="626" y1="719" x2="654" y2="719" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="658" y="704" width="346" height="30" rx="5" class="node-box" />
+  <text x="831" y="723" class="node-text">返回完整不可变原始快照（citations / graph_context）</text>
+  <line x1="1004" y1="719" x2="1032" y2="719" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1036" y="704" width="274" height="30" rx="5" class="node-box" />
+  <text x="1173" y="723" class="node-text">同步写 sys_audit_log (feedback_audit_view)</text>
+
+  <!-- 向下粗箭头 3 -->
+  <polygon points="670,760 690,760 690,776 700,776 680,794 660,776 670,776" class="block-arrow" />
+
+  <!-- ==================== Layer 4: 数据存储层 ==================== -->
+  <rect x="16" y="800" width="1328" height="110" rx="10" class="layer-box" />
+  <text x="680" y="826" class="layer-title">数据存储与实时核验层</text>
+
+  <rect x="34" y="838" width="420" height="58" rx="6" class="card-box-white" />
+  <text x="244" y="858" class="card-title-c">MongoDB · chat_sessions</text>
+  <text x="244" y="875" class="card-text-c">session_id / visitor_id / user_id / cleared_at / is_deleted</text>
+  <text x="244" y="890" class="card-muted-c">按 (client_type, visitor_id/user_id, updated_at) 建索引</text>
+
+  <rect x="470" y="838" width="420" height="58" rx="6" class="card-box-white" />
+  <text x="680" y="858" class="card-title-c">MongoDB · chat_messages（不可变快照）</text>
+  <text x="680" y="875" class="card-text-c">effective_scope / source_doc_refs / citations / graph_context</text>
+  <text x="680" y="890" class="card-muted-c">save_turn 成对写入 · 文档变更绝不覆写历史原始快照</text>
+
+  <rect x="906" y="838" width="420" height="58" rx="6" class="card-box-white" />
+  <text x="1116" y="858" class="card-title-c">MySQL · kb_document &amp; sys_audit_log</text>
+  <text x="1116" y="875" class="card-text-c">实时核验 is_enabled / ready / current_version / 上海时区有效期</text>
+  <text x="1116" y="890" class="card-muted-c">记录 M08 授权审计读取日志（AuditService.record）</text>
+</svg>
+</body>
+</html>

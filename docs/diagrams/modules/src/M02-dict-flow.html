@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>M02 基础字典模块流程图</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #eaf6ff;
+      font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+    }
+    svg { display: block; }
+  </style>
+</head>
+<body>
+  <svg width="1480" height="896" viewBox="0 0 1480 896" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#1e293b"/>
+      </marker>
+    </defs>
+
+    <!-- 背景 -->
+    <rect x="0" y="0" width="1480" height="896" fill="#eaf6ff"/>
+
+    <!-- 主标题与副标题 -->
+    <text x="740" y="34" text-anchor="middle" font-size="26" font-weight="700" fill="#0f172a">M02 基础字典模块流程图</text>
+    <text x="740" y="57" text-anchor="middle" font-size="13" fill="#334155">目的地三级树（province → city → scenic）· 五大固定品类与子标签 · 改名级联同步 · 防误删与 C 端禁用父节点剪枝</text>
+
+    <!-- ==================== Layer 1: 双端调用入口 ==================== -->
+    <rect x="10" y="74" width="1460" height="102" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="98" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">双端调用入口（管理维护 vs 游客只读筛选）</text>
+
+    <rect x="30" y="108" width="860" height="56" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="460" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端字典维护与文档标注（apps/b-admin · M03 调用）</text>
+    <text x="460" y="150" text-anchor="middle" font-size="12" fill="#1e293b">JWT 鉴权：admin / editor 具备读写权限 · staff 仅可只读查询（写接口拦截 → 40302）</text>
+
+    <rect x="910" y="108" width="540" height="56" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1180" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">C 端前台只读筛选（apps/c-web）</text>
+    <text x="1180" y="150" text-anchor="middle" font-size="12" fill="#1e293b">匿名 X-Session-Id：仅获取已启用目的地树与五大品类子标签</text>
+
+    <!-- 双粗黑向下箭头 1 -->
+    <polygon points="452,179 468,179 468,194 478,194 460,207 442,194 452,194" fill="#0f172a"/>
+    <polygon points="1172,179 1188,179 1188,194 1198,194 1180,207 1162,194 1172,194" fill="#0f172a"/>
+
+    <!-- ==================== Layer 2: API 路由层 ==================== -->
+    <rect x="10" y="210" width="1460" height="126" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="234" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">API 路由层（app/api/v1/b_dict.py + app/api/v1/c_dict.py）</text>
+
+    <rect x="30" y="246" width="470" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="265" y="266" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端目的地管理（b_dict.py — 5 接口）</text>
+    <text x="265" y="287" text-anchor="middle" font-size="12" fill="#1e293b">GET /b/dict/destinations/tree · GET /b/dict/destinations</text>
+    <text x="265" y="308" text-anchor="middle" font-size="12" fill="#1e293b">POST /b/dict/destinations · PUT/DELETE .../destinations/{id}</text>
+
+    <rect x="518" y="246" width="372" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="704" y="266" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端品类与子标签（b_dict.py — 4 接口）</text>
+    <text x="704" y="287" text-anchor="middle" font-size="12" fill="#1e293b">GET /b/dict/categories（5 大品类 + 子标签）</text>
+    <text x="704" y="308" text-anchor="middle" font-size="12" fill="#1e293b">POST / PUT / DELETE /b/dict/category-tags[/{id}]</text>
+
+    <rect x="910" y="246" width="540" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1180" y="266" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">C 端只读字典路由（c_dict.py — 2 接口）</text>
+    <text x="1180" y="287" text-anchor="middle" font-size="12" fill="#1e293b">GET /api/v1/c/dict/destinations/tree（轻量树，隐藏 aliases）</text>
+    <text x="1180" y="308" text-anchor="middle" font-size="12" fill="#1e293b">GET /api/v1/c/dict/categories（5 大固定品类 + 启用子标签）</text>
+
+    <!-- 双粗黑向下箭头 2 -->
+    <polygon points="452,339 468,339 468,354 478,354 460,367 442,354 452,354" fill="#0f172a"/>
+    <polygon points="1172,339 1188,339 1188,354 1198,354 1180,367 1162,354 1172,354" fill="#0f172a"/>
+
+    <!-- ==================== Layer 3: 核心业务规则流程 ==================== -->
+    <rect x="10" y="370" width="1460" height="224" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="394" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">核心业务规则流程（app/services/dict_service.py）</text>
+
+    <!-- 上：新增/改名级联流程 -->
+    <rect x="30" y="406" width="1420" height="86" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="740" y="425" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">目的地新增 / 改名级联流程（不支持修改 parent_id 与 level · 单事务原子提交 + AuditService）</text>
+
+    <!-- 5 个节点：x=44 起，宽 260，间距 23 -->
+    <rect x="44" y="434" width="260" height="48" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="174" y="454" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">1. 校验三级层级与名称</text>
+    <text x="174" y="472" text-anchor="middle" font-size="11" fill="#334155">province→city→scenic · 禁含 / (40001)</text>
+    <line x1="304" y1="458" x2="325" y2="458" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="327" y="434" width="260" height="48" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="457" y="454" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">2. parent_id_norm 并发判重</text>
+    <text x="457" y="472" text-anchor="middle" font-size="11" fill="#334155">捕获 IntegrityError 统一转 40901</text>
+    <line x1="587" y1="458" x2="608" y2="458" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="610" y="434" width="260" height="48" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="740" y="454" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">3. 别名清洗 &amp; 自动计算 path</text>
+    <text x="740" y="472" text-anchor="middle" font-size="11" fill="#334155">去重≤20 · path = /{parent}/{name}</text>
+    <line x1="870" y1="458" x2="891" y2="458" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="893" y="434" width="260" height="48" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1023" y="454" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">4. 改名级联更新子孙与文档</text>
+    <text x="1023" y="472" text-anchor="middle" font-size="11" fill="#334155">替换后代 path &amp; kb_document 路径</text>
+    <line x1="1153" y1="458" x2="1174" y2="458" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="1176" y="434" width="260" height="48" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1306" y="454" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">5. 事务提交后异步同步</text>
+    <text x="1306" y="472" text-anchor="middle" font-size="11" fill="#334155">影响文档&gt;0 派发 maintenance_queue</text>
+
+    <!-- 下左：防误删流程 -->
+    <rect x="30" y="502" width="695" height="80" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="377" y="520" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">目的地防误删流程（DELETE /b/dict/destinations/{id}）</text>
+
+    <!-- 3 个节点：x=44 起，宽 208，间距 21 -->
+    <rect x="44" y="529" width="208" height="44" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="148" y="547" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">SELECT FOR UPDATE</text>
+    <text x="148" y="564" text-anchor="middle" font-size="11" fill="#334155">加行锁防并发 · 不存在→40401</text>
+    <line x1="252" y1="551" x2="271" y2="551" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="273" y="529" width="208" height="44" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="377" y="547" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">查子节点 &amp; 未删文档</text>
+    <text x="377" y="564" text-anchor="middle" font-size="11" fill="#334155">任一计数 &gt; 0 → 40004 拦截</text>
+    <line x1="481" y1="551" x2="500" y2="551" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="502" y="529" width="208" height="44" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="606" y="547" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">物理删除 + 审计</text>
+    <text x="606" y="564" text-anchor="middle" font-size="11" fill="#334155">同事务写入 dict_dest_delete</text>
+
+    <!-- 下右：C 端剪枝查询流程 -->
+    <rect x="755" y="502" width="695" height="80" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1102" y="520" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">C 端目的地树查询与子树剪枝流程（GET /c/dict/destinations/tree）</text>
+
+    <!-- 3 个节点：x=769 起，宽 208，间距 21 -->
+    <rect x="769" y="529" width="208" height="44" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="873" y="547" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">一次查启用节点</text>
+    <text x="873" y="564" text-anchor="middle" font-size="11" fill="#334155">is_enabled=1 · 内存 O(N) 组装</text>
+    <line x1="977" y1="551" x2="996" y2="551" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="998" y="529" width="208" height="44" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1102" y="547" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">禁用父节点整树剪枝</text>
+    <text x="1102" y="564" text-anchor="middle" font-size="11" fill="#334155">仅挂载父节点在启用集合内</text>
+    <line x1="1206" y1="551" x2="1225" y2="551" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="1227" y="529" width="208" height="44" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1331" y="547" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">裁剪管理字段输出</text>
+    <text x="1331" y="564" text-anchor="middle" font-size="11" fill="#334155">隐藏 aliases 返回轻量树</text>
+
+    <!-- 粗黑向下箭头 3 -->
+    <polygon points="732,597 748,597 748,612 758,612 740,625 722,612 732,612" fill="#0f172a"/>
+
+    <!-- ==================== Layer 4: 服务与下游协同层 ==================== -->
+    <rect x="10" y="628" width="1460" height="108" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="652" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">字典能力输出与异步协同层（DictService + Celery maintenance_queue）</text>
+
+    <rect x="30" y="663" width="460" height="62" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="260" y="683" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">五大固定品类常量（FIXED_CATEGORIES）</text>
+    <text x="260" y="701" text-anchor="middle" font-size="12" fill="#1e293b">traffic(交通) · scenic(景点) · route(线路) · food(美食) · hotel(酒店)</text>
+    <text x="260" y="718" text-anchor="middle" font-size="11.5" fill="#334155">禁止接口改大类 · 删除子标签不影响已有文档 tags JSON 快照</text>
+
+    <rect x="508" y="663" width="464" height="62" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="740" y="683" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">别名归一化服务（get_destination_alias_map）</text>
+    <text x="740" y="701" text-anchor="middle" font-size="12" fill="#1e293b">仅含启用节点：{alias/name_lower → {id, name, level, path}}</text>
+    <text x="740" y="718" text-anchor="middle" font-size="11.5" fill="#334155">供 M04 图谱实体归一化与 M05 问答目的地槽位匹配统一口径</text>
+
+    <rect x="990" y="663" width="460" height="62" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1220" y="683" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">异步元数据同步（Celery maintenance_queue）</text>
+    <text x="1220" y="701" text-anchor="middle" font-size="12" fill="#1e293b">目的地改名影响 kb_document &gt; 0 时异步派发，由 M04 消费</text>
+    <text x="1220" y="718" text-anchor="middle" font-size="11.5" fill="#334155">仅同步标量 destination_path（不重新向量化）</text>
+
+    <!-- 粗黑向下箭头 4 -->
+    <polygon points="732,739 748,739 748,754 758,754 740,767 722,754 732,754" fill="#0f172a"/>
+
+    <!-- ==================== Layer 5: 数据存储层 ==================== -->
+    <rect x="10" y="770" width="1460" height="114" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="794" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">数据存储层（MySQL 8.0 主库 + 异步同步目标）</text>
+
+    <rect x="30" y="806" width="525" height="66" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="292" y="827" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">MySQL dict_destination（app/models/dict.py）</text>
+    <text x="292" y="846" text-anchor="middle" font-size="12" fill="#1e293b">parent_id_norm (STORED) + uk_parent_norm_name 规避 NULL 判重</text>
+    <text x="292" y="863" text-anchor="middle" font-size="12" fill="#334155">level · path(idx_path) · aliases JSON · sort_order · is_enabled</text>
+
+    <rect x="573" y="806" width="462" height="66" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="804" y="827" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">MySQL dict_category_tag &amp; kb_document</text>
+    <text x="804" y="846" text-anchor="middle" font-size="12" fill="#1e293b">dict_category_tag：uk_cat_tag(category, tag_name)</text>
+    <text x="804" y="863" text-anchor="middle" font-size="12" fill="#334155">kb_document：删前引用检查(is_deleted=0) · 级联更新 path</text>
+
+    <rect x="1053" y="806" width="397" height="66" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1251" y="827" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">审计日志 &amp; 检索端同步</text>
+    <text x="1251" y="846" text-anchor="middle" font-size="12" fill="#1e293b">sys_audit_log：dict_dest_* / dict_tag_* 同事务落库</text>
+    <text x="1251" y="863" text-anchor="middle" font-size="12" fill="#334155">Milvus &amp; Neo4j：异步刷新 destination_path 标量/属性</text>
+  </svg>
+</body>
+</html>

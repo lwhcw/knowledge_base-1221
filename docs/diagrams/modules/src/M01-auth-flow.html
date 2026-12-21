@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>M01 账号与鉴权模块流程图</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #eaf6ff;
+      font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+    }
+    svg { display: block; }
+  </style>
+</head>
+<body>
+  <svg width="1480" height="850" viewBox="0 0 1480 850" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#1e293b"/>
+      </marker>
+    </defs>
+
+    <!-- 背景 -->
+    <rect x="0" y="0" width="1480" height="850" fill="#eaf6ff"/>
+
+    <!-- 主标题与副标题 -->
+    <text x="740" y="34" text-anchor="middle" font-size="26" font-weight="700" fill="#0f172a">M01 账号与鉴权模块流程图</text>
+    <text x="740" y="57" text-anchor="middle" font-size="13" fill="#334155">B 端 JWT 实时吊销与角色守卫 · C 端匿名访客凭证（D2）与滑窗限流 · access_scope 服务端强制注入 · 全链路审计脱敏</text>
+
+    <!-- ==================== Layer 1: 接入请求层 ==================== -->
+    <rect x="10" y="74" width="1460" height="104" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="98" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">接入请求层（双端身份凭证隔离 — 严禁前端传入 access_scope 放宽权限）</text>
+
+    <rect x="30" y="109" width="695" height="58" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="377" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端管理与内部问答请求（/api/v1/b/*）</text>
+    <text x="377" y="152" text-anchor="middle" font-size="12" fill="#1e293b">Header: Authorization: Bearer &lt;JWT (HS256, 含 sub/role/jti/exp)&gt; · 角色：admin / editor / staff</text>
+
+    <rect x="755" y="109" width="695" height="58" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1102" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">C 端匿名游客问答请求（/api/v1/c/*）</text>
+    <text x="1102" y="152" text-anchor="middle" font-size="12" fill="#1e293b">Header: X-Session-Id: &lt;visitor_id&gt;（缺省自动签发 vis_uuid 回传，独立于 M06 聊天 session_id）</text>
+
+    <!-- 双粗黑向下箭头 1 -->
+    <polygon points="369,181 385,181 385,196 395,196 377,209 359,196 369,196" fill="#0f172a"/>
+    <polygon points="1094,181 1110,181 1110,196 1120,196 1102,209 1084,196 1094,196" fill="#0f172a"/>
+
+    <!-- ==================== Layer 2: 路由与依赖层 ==================== -->
+    <rect x="10" y="212" width="1460" height="126" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="236" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">API 路由与 FastAPI 依赖层（app/api/v1/ + app/core/deps.py）</text>
+
+    <rect x="30" y="248" width="465" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="262" y="268" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端认证路由（b_auth.py — 4 接口）</text>
+    <text x="262" y="289" text-anchor="middle" font-size="12" fill="#1e293b">POST /b/auth/login (公开) · POST /b/auth/logout (拉黑 jti)</text>
+    <text x="262" y="310" text-anchor="middle" font-size="12" fill="#1e293b">GET /b/auth/me (当前信息) · PUT /b/auth/password (改密吊销)</text>
+
+    <rect x="513" y="248" width="470" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="748" y="268" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端用户管理（b_users.py — 5 接口 · 仅 admin）</text>
+    <text x="748" y="289" text-anchor="middle" font-size="12" fill="#1e293b">GET /b/users (分页) · POST /b/users · PUT /b/users/{id}</text>
+    <text x="748" y="310" text-anchor="middle" font-size="12" fill="#1e293b">PATCH /b/users/{id}/status (启停) · POST .../reset-password</text>
+
+    <rect x="1001" y="248" width="449" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1225" y="268" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">公共鉴权与限流依赖（app/core/deps.py）</text>
+    <text x="1225" y="289" text-anchor="middle" font-size="12" fill="#1e293b">get_b_context · require_roles(*roles) (无权限→40302)</text>
+    <text x="1225" y="310" text-anchor="middle" font-size="12" fill="#1e293b">get_c_context · check_c_qa_rate_limit · check_c_web_rate_limit</text>
+
+    <!-- 双粗黑向下箭头 2 -->
+    <polygon points="369,341 385,341 385,356 395,356 377,369 359,356 369,356" fill="#0f172a"/>
+    <polygon points="1094,341 1110,341 1110,356 1120,356 1102,369 1084,356 1094,356" fill="#0f172a"/>
+
+    <!-- ==================== Layer 3: 核心鉴权与限流校验链 ==================== -->
+    <rect x="10" y="372" width="1460" height="158" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="396" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">核心鉴权与限流校验链（app/core/security.py + app/core/rate_limit.py）</text>
+
+    <!-- 左：B 端校验链 -->
+    <rect x="30" y="408" width="695" height="110" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="377" y="428" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端 get_b_context 强制校验顺序</text>
+    <text x="377" y="445" text-anchor="middle" font-size="11.5" fill="#334155">role 以数据库最新值为准（角色变更/账号禁用立即生效）· Redis 黑名单异常保守拒绝（fail-closed）</text>
+
+    <!-- 4 个节点：x=44 起，宽 154，间距 17 -->
+    <rect x="44" y="456" width="154" height="50" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="121" y="477" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">JWT 解码验签</text>
+    <text x="121" y="495" text-anchor="middle" font-size="11" fill="#334155">缺失/过期 → 40101</text>
+    <line x1="198" y1="481" x2="213" y2="481" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="215" y="456" width="154" height="50" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="292" y="477" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Redis 黑名单</text>
+    <text x="292" y="495" text-anchor="middle" font-size="11" fill="#334155">tk:jwt:blacklist:{jti}</text>
+    <line x1="369" y1="481" x2="384" y2="481" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="386" y="456" width="154" height="50" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="463" y="477" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">MySQL 实时核验</text>
+    <text x="463" y="495" text-anchor="middle" font-size="11" fill="#334155">status!=1 → 40103</text>
+    <line x1="540" y1="481" x2="555" y2="481" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="557" y="456" width="154" height="50" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="634" y="477" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">注入 RequestContext</text>
+    <text x="634" y="495" text-anchor="middle" font-size="11" fill="#334155">(public, internal)</text>
+
+    <!-- 右：C 端校验与限流链 -->
+    <rect x="755" y="408" width="695" height="110" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1102" y="428" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">C 端 get_c_context 匿名访客识别与滑动窗口限流</text>
+    <text x="1102" y="445" text-anchor="middle" font-size="11.5" fill="#334155">禁止 Body session_id 覆盖 visitor_id · 切换会话共享限流配额 · 超限 → 42901 · Redis 异常 fail-open</text>
+
+    <!-- 4 个节点：x=769 起，宽 154，间距 17 -->
+    <rect x="769" y="456" width="154" height="50" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="846" y="477" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">签发/复用 visitor_id</text>
+    <text x="846" y="495" text-anchor="middle" font-size="11" fill="#334155">格式非法 → 40001</text>
+    <line x1="923" y1="481" x2="938" y2="481" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="940" y="456" width="154" height="50" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1017" y="477" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">提取客户端 IP</text>
+    <text x="1017" y="495" text-anchor="middle" font-size="11" fill="#334155">XFF / X-Real-IP</text>
+    <line x1="1094" y1="481" x2="1109" y2="481" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="1111" y="456" width="154" height="50" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1188" y="477" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Redis ZSET 滑窗</text>
+    <text x="1188" y="495" text-anchor="middle" font-size="11" fill="#334155">qa:20/分 · web:5/分</text>
+    <line x1="1265" y1="481" x2="1280" y2="481" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="1282" y="456" width="154" height="50" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1359" y="477" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">锁定 RequestContext</text>
+    <text x="1359" y="495" text-anchor="middle" font-size="11" fill="#334155">scope=("public",)</text>
+
+    <!-- 粗黑向下箭头 3 -->
+    <polygon points="732,533 748,533 748,548 758,548 740,561 722,548 732,548" fill="#0f172a"/>
+
+    <!-- ==================== Layer 4: 业务服务与权限收窄层 ==================== -->
+    <rect x="10" y="564" width="1460" height="126" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="588" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">业务服务、权限收窄与审计层（app/services/ + app/core/security.py）</text>
+
+    <rect x="30" y="600" width="340" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="200" y="620" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">AuthService（auth_service.py）</text>
+    <text x="200" y="640" text-anchor="middle" font-size="12" fill="#1e293b">bcrypt(rounds=12) 校验 · 更新 last_login_at</text>
+    <text x="200" y="660" text-anchor="middle" font-size="12" fill="#334155">登出/改密拉黑 jti · ensure_seed_admin 幂等初始化</text>
+
+    <rect x="388" y="600" width="350" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="563" y="620" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">UserService（user_service.py）</text>
+    <text x="563" y="640" text-anchor="middle" font-size="12" fill="#1e293b">重名转 40901 · 响应严禁包含 password_hash</text>
+    <text x="563" y="660" text-anchor="middle" font-size="12" fill="#334155">FOR UPDATE 防自禁用及禁用最后 1 个启用 admin</text>
+
+    <rect x="756" y="600" width="354" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="933" y="620" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">权限收窄（resolve_effective_scope）</text>
+    <text x="933" y="640" text-anchor="middle" font-size="12" fill="#1e293b">仅允许 visibility_filter 交集收窄（禁止放宽）</text>
+    <text x="933" y="660" text-anchor="middle" font-size="12" fill="#334155">C 端强传 visibility_filter="internal" → 40301</text>
+
+    <rect x="1128" y="600" width="322" height="78" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1289" y="620" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">AuditService（audit_service.py）</text>
+    <text x="1289" y="640" text-anchor="middle" font-size="12" fill="#1e293b">记录 auth_* / user_* 等操作，随业务同事务提交</text>
+    <text x="1289" y="660" text-anchor="middle" font-size="12" fill="#334155">自动递归脱敏 password / token / secret 字段</text>
+
+    <!-- 粗黑向下箭头 4 -->
+    <polygon points="732,693 748,693 748,708 758,708 740,721 722,708 732,708" fill="#0f172a"/>
+
+    <!-- ==================== Layer 5: 数据存储层 ==================== -->
+    <rect x="10" y="724" width="1460" height="114" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="748" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">数据存储层（MySQL 8.0 + Redis 7）</text>
+
+    <rect x="30" y="760" width="695" height="66" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="377" y="781" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">MySQL 8.0（app/models/user.py）</text>
+    <text x="377" y="800" text-anchor="middle" font-size="12" fill="#1e293b">sys_user：id, username(UNIQUE), password_hash, display_name, role, status, last_login_at</text>
+    <text x="377" y="817" text-anchor="middle" font-size="12" fill="#334155">sys_audit_log：user_id, action, target_type, target_id, detail(脱敏JSON), ip, trace_id</text>
+
+    <rect x="755" y="760" width="695" height="66" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1102" y="781" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">Redis 7（app/db/redis.py）</text>
+    <text x="1102" y="800" text-anchor="middle" font-size="12" fill="#1e293b">JWT 登出/改密黑名单：tk:jwt:blacklist:{jti}（EX = max(1, exp - now_ts)）</text>
+    <text x="1102" y="817" text-anchor="middle" font-size="12" fill="#334155">C 端滑窗限流（ZSET + Lua）：tk:rl:c:qa:{ip}:{visitor_id} · tk:rl:c:web:{ip}:{visitor_id}</text>
+  </svg>
+</body>
+</html>

@@ -66,7 +66,8 @@ services:
       - --maxmemory
       - 192mb
       - --maxmemory-policy
-      - allkeys-lru
+      # M01：保持 JWT 吊销记录直到 TTL 自然过期。
+      - noeviction
       - --requirepass
       - "${REDIS_PASSWORD:?必须在 .env 中设置}"
     ports:

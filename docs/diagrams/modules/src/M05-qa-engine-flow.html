@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>M05 智能问答引擎模块流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #eaf6ff;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  }
+  svg {
+    display: block;
+    background: #eaf6ff;
+  }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1070" viewBox="0 0 1440 1070">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e293b" />
+    </marker>
+    <style>
+      text { font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif; }
+      .main-title { font-size: 26px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .sub-title { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+      .layer-box { fill: #b8def8; stroke: #1e293b; stroke-width: 2; }
+      .layer-title { font-size: 16px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .card-box { fill: #f0f8ff; stroke: #1e293b; stroke-width: 1.5; }
+      .card-white { fill: #ffffff; stroke: #1e293b; stroke-width: 1.5; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .card-title-c { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .card-text { font-size: 12px; font-weight: 400; fill: #1e293b; }
+      .card-text-c { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+      .mini-box { fill: #c7e5fb; stroke: #1e293b; stroke-width: 1.2; }
+      .mini-title { font-size: 12.5px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .mini-text { font-size: 11px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+      .route-label { font-size: 12px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .flow-line { stroke: #1e293b; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .block-arrow { fill: #0f172a; }
+    </style>
+  </defs>
+
+  <!-- 标题区 -->
+  <text x="720" y="32" class="main-title">M05 智能问答引擎模块流程图</text>
+  <text x="720" y="56" class="sub-title">双端 SSE 流式入口 · LangGraph 11 节点编排 · MySQL 实时二次核验(P0-01/02) · 分级非阻塞自校验(TTFT ≤ 2.5s)</text>
+
+  <!-- ==================== Layer 1: 问答入口层 ==================== -->
+  <rect x="16" y="74" width="1408" height="122" rx="10" class="layer-box" />
+  <text x="720" y="98" class="layer-title">双端问答入口与安全准入层（c_chat.py · b_chat.py · qa_service.py）</text>
+
+  <rect x="36" y="110" width="445" height="72" rx="6" class="card-white" />
+  <text x="258" y="130" class="card-title-c">C 端游客问答：POST /api/v1/c/chat/completions</text>
+  <text x="258" y="149" class="card-text-c">X-Session-Id 访客凭证(visitor_id) + 会话归属校验(40301)</text>
+  <text x="258" y="167" class="card-text-c">硬编码 access_scope=["public"] · 滑窗限流 20 次/分(42901)</text>
+
+  <rect x="497" y="110" width="445" height="72" rx="6" class="card-white" />
+  <text x="719" y="130" class="card-title-c">B 端内部问答：POST /api/v1/b/chat/completions</text>
+  <text x="719" y="149" class="card-text-c">Authorization: Bearer JWT（admin / editor / staff）</text>
+  <text x="719" y="167" class="card-text-c">D3 权限收窄：effective_scope = ["public","internal"] ∩ visibility_filter</text>
+
+  <rect x="958" y="110" width="446" height="72" rx="6" class="card-white" />
+  <text x="1181" y="130" class="card-title-c">热点单轮缓存预检（QAService · P0-03）</text>
+  <text x="1181" y="149" class="card-text-c">Key 含 epoch + client + effective_scope（严禁 B/C 混用）</text>
+  <text x="1181" y="167" class="card-text-c">命中时批量核验 MySQL 权限/版本/有效期；strict_verify 绕过</text>
+
+  <!-- Block Arrow 1 -> 2 -->
+  <polygon points="710,198 730,198 730,214 742,214 720,230 698,214 710,214" class="block-arrow" />
+
+  <!-- ==================== Layer 2: LangGraph 主编排流水线 ==================== -->
+  <rect x="16" y="232" width="1408" height="440" rx="10" class="layer-box" />
+  <text x="720" y="256" class="layer-title">LangGraph 主编排流水线（backend/app/graph/builder.py · state.py · prompts.py · nodes/）</text>
+
+  <!-- Sub-container 1: 上排主链 -->
+  <rect x="36" y="268" width="1368" height="146" rx="6" class="card-box" />
+  <text x="52" y="289" class="card-title">上排主链：多轮记忆隔离 → 意图路由与改写 → 双路并行检索 → MySQL 实时二次核验 → RRF + Rerank 融合门控</text>
+
+  <rect x="52" y="302" width="200" height="98" rx="5" class="mini-box" />
+  <text x="152" y="322" class="mini-title">1. LoadMemory</text>
+  <text x="152" y="341" class="mini-text">M06 滑窗最近 N=6 轮</text>
+  <text x="152" y="358" class="mini-text">D3 严格隔离撤回/内部轮</text>
+  <text x="152" y="375" class="mini-text">记录 epoch_before</text>
+  <text x="152" y="391" class="mini-text">回填默认筛选与 now_ts</text>
+  <line x1="252" y1="351" x2="274" y2="351" class="flow-line" />
+
+  <rect x="276" y="302" width="180" height="98" rx="5" class="mini-box" />
+  <text x="366" y="322" class="mini-title">2. RouteIntent</text>
+  <text x="366" y="341" class="mini-text">寒暄词表快路径</text>
+  <text x="366" y="358" class="mini-text">或 light LLM JSON 分类</text>
+  <text x="366" y="375" class="mini-text">chitchat / travel_qa</text>
+  <text x="366" y="391" class="mini-text">/ realtime + need_rewrite</text>
+  <line x1="456" y1="351" x2="478" y2="351" class="flow-line" />
+
+  <rect x="480" y="302" width="176" height="98" rx="5" class="mini-box" />
+  <text x="568" y="322" class="mini-title">3. Rewrite</text>
+  <text x="568" y="341" class="mini-text">结合历史消解指代</text>
+  <text x="568" y="358" class="mini-text">生成独立检索句</text>
+  <text x="568" y="375" class="mini-text">提取 query_entities</text>
+  <text x="568" y="391" class="mini-text">（最多 5 个旅游实体）</text>
+  <line x1="656" y1="351" x2="678" y2="351" class="flow-line" />
+
+  <rect x="680" y="302" width="224" height="98" rx="5" class="mini-box" />
+  <text x="792" y="322" class="mini-title">4. HybridRetrieve</text>
+  <text x="792" y="341" class="mini-text">Milvus(1024稠密 ∥ 原生BM25)</text>
+  <text x="792" y="358" class="mini-text">∥ Neo4j 1~2 跳逐跳关系过滤</text>
+  <text x="792" y="375" class="mini-text">强拼 visibility/enabled/valid_ts</text>
+  <text x="792" y="391" class="mini-text">精确目的地前缀与品类过滤</text>
+  <line x1="904" y1="351" x2="926" y2="351" class="flow-line" />
+
+  <rect x="928" y="302" width="212" height="98" rx="5" class="mini-box" />
+  <text x="1034" y="322" class="mini-title">5. MySQL 批量核验</text>
+  <text x="1034" y="341" class="mini-text">P0-01/02 精排前必经关卡</text>
+  <text x="1034" y="358" class="mini-text">核验删除/启停/就绪/权限/时效</text>
+  <text x="1034" y="375" class="mini-text">校验 version==current_ver</text>
+  <text x="1034" y="391" class="mini-text">逐条核验图谱 · 不足补取 1 次</text>
+  <line x1="1140" y1="351" x2="1162" y2="351" class="flow-line" />
+
+  <rect x="1164" y="302" width="224" height="98" rx="5" class="mini-box" />
+  <text x="1276" y="322" class="mini-title">6. FuseRerank</text>
+  <text x="1276" y="341" class="mini-text">RRF(k=60) + Rerank Top-5</text>
+  <text x="1276" y="358" class="mini-text">top_score ≥ 0.35 判 hit_kb</text>
+  <text x="1276" y="375" class="mini-text">D5 降级禁止硬编码 0.50：</text>
+  <text x="1276" y="391" class="mini-text">主路稠密余弦 ≥ 0.60 方命中</text>
+
+  <!-- Connector between Top Row and Bottom Row -->
+  <line x1="720" y1="414" x2="720" y2="444" class="flow-line" />
+  <rect x="470" y="418" width="500" height="20" rx="4" fill="#eaf6ff" stroke="#1e293b" stroke-width="1" />
+  <text x="720" y="432" class="route-label">RealtimeCheck 条件路由（知识库优先 → 未命中 / 强实时再联网）</text>
+
+  <!-- Sub-container 2: 下排分支 -->
+  <rect x="36" y="446" width="1368" height="212" rx="6" class="card-box" />
+  <text x="52" y="467" class="card-title">下排分支：四路生成 → 分级非阻塞尾随自校验（不覆写已输出正文）→ 快照持久化与缓存回写</text>
+
+  <rect x="52" y="480" width="322" height="114" rx="5" class="card-white" />
+  <text x="213" y="500" class="mini-title">分支 A：闲聊直出（ChitChat）</text>
+  <text x="66" y="520" class="card-text">• RouteIntent 命中寒暄或 intent="chitchat"</text>
+  <text x="66" y="539" class="card-text">• 掌柜亲切人设流式推送 delta</text>
+  <text x="66" y="558" class="card-text">• source_type="none"，citations=[]</text>
+  <text x="66" y="577" class="card-text">• 跳过检索与自校验 → Persist</text>
+
+  <rect x="390" y="480" width="322" height="114" rx="5" class="card-white" />
+  <text x="551" y="500" class="mini-title">分支 B：高置信 KB 命中（GenerateKB）</text>
+  <text x="404" y="520" class="card-text">• hit_kb=True 且 top_score ≥ 0.75 (未降级)</text>
+  <text x="404" y="539" class="card-text">• 直接流式输出 + [n] 角标 + {{IMG:...}}</text>
+  <text x="404" y="558" class="card-text">• 跳过同步 SelfCheck 保障 TTFT ≤ 2.5s</text>
+  <text x="404" y="577" class="card-text">• self_check_passed=true → Persist</text>
+
+  <rect x="728" y="480" width="322" height="114" rx="5" class="card-white" />
+  <text x="889" y="500" class="mini-title">分支 C：中低置信 / 联网（WebSearch）</text>
+  <text x="742" y="520" class="card-text">• 默认开 Bocha MCP(10s超时/C端5次分限流)</text>
+  <text x="742" y="539" class="card-text">• GenerateKB(0.35~0.75) 或 GenerateWeb</text>
+  <text x="742" y="558" class="card-text">• 流式结束后尾随轻量 SelfCheck 核验</text>
+  <text x="742" y="577" class="card-text">• 不通过不覆写正文，done 附警示条/重核</text>
+
+  <rect x="1066" y="480" width="322" height="114" rx="5" class="card-white" />
+  <text x="1227" y="500" class="mini-title">分支 D：未命中拒答（RefuseGuide）</text>
+  <text x="1080" y="520" class="card-text">• web_search_enabled=false 未命中/强实时</text>
+  <text x="1080" y="539" class="card-text">• 或联网搜索失败 / 无结果 / 触发限流</text>
+  <text x="1080" y="558" class="card-text">• 诚实拒答模板，引导开启「联网搜索」</text>
+  <text x="1080" y="577" class="card-text">• source_type="none" → Persist</text>
+
+  <!-- Persist bar -->
+  <rect x="52" y="606" width="1336" height="40" rx="5" class="mini-box" />
+  <text x="720" y="631" class="mini-title">Persist 节点：调 M06 落库不可变消息与引用快照(effective_scope / source_doc_refs / graph_context) → 首轮异步标题 → 复核 epoch 未变写动态 TTL 缓存 → 推 done</text>
+
+  <!-- Block Arrow 2 -> 3 -->
+  <polygon points="710,674 730,674 730,690 742,690 720,706 698,690 710,690" class="block-arrow" />
+
+  <!-- ==================== Layer 3: SSE 流式协议与缓存层 ==================== -->
+  <rect x="16" y="708" width="1408" height="162" rx="10" class="layer-box" />
+  <text x="720" y="732" class="layer-title">SSE 流式协议与热点缓存层（text/event-stream · 终止互斥 · 缓存与防注入契约）</text>
+
+  <rect x="36" y="744" width="844" height="110" rx="6" class="card-box" />
+  <text x="52" y="766" class="card-title">SSE 事件流时序与断连契约</text>
+
+  <rect x="52" y="778" width="130" height="36" rx="5" class="mini-box" />
+  <text x="117" y="801" class="mini-title">status* (阶段)</text>
+  <line x1="182" y1="796" x2="206" y2="796" class="flow-line" />
+
+  <rect x="208" y="778" width="142" height="36" rx="5" class="mini-box" />
+  <text x="279" y="801" class="mini-title">meta (引用/来源)</text>
+  <line x1="350" y1="796" x2="374" y2="796" class="flow-line" />
+
+  <rect x="376" y="778" width="134" height="36" rx="5" class="mini-box" />
+  <text x="443" y="801" class="mini-title">delta* (文本增量)</text>
+  <line x1="510" y1="796" x2="534" y2="796" class="flow-line" />
+
+  <rect x="536" y="778" width="160" height="36" rx="5" class="mini-box" />
+  <text x="616" y="801" class="mini-title">status(checking)?</text>
+  <line x1="696" y1="796" x2="720" y2="796" class="flow-line" />
+
+  <rect x="722" y="778" width="142" height="36" rx="5" class="mini-box" />
+  <text x="793" y="801" class="mini-title">done (完成/警示)</text>
+
+  <text x="52" y="838" class="card-text">• 建流前失败返 HTTP 4xx/5xx JSON；建流后失败推 error 关流（done 与 error 严格互斥）；客户端断开即取消上游生成且不落脏数据</text>
+
+  <rect x="896" y="744" width="508" height="110" rx="6" class="card-box" />
+  <text x="912" y="766" class="card-title">热点单轮缓存（P0-03）与防注入隔离</text>
+  <text x="912" y="790" class="card-text">• Key：tk:cache:qa:{epoch}:{client}:{scope}:{dest}:{cat}:{sha256}</text>
+  <text x="912" y="811" class="card-text">• 动态 TTL = min(300s, 最早到期来源剩余秒数)；epoch 变化放弃写回</text>
+  <text x="912" y="832" class="card-text">• &lt;retrieved_context&gt; / &lt;user_query&gt; XML 边界隔离，无条件忽略注入指令</text>
+
+  <!-- Block Arrow 3 -> 4 -->
+  <polygon points="710,872 730,872 730,888 742,888 720,904 698,888 710,888" class="block-arrow" />
+
+  <!-- ==================== Layer 4: 依赖与存储层 ==================== -->
+  <rect x="16" y="906" width="1408" height="144" rx="10" class="layer-box" />
+  <text x="720" y="930" class="layer-title">模型抽象层与五库存储层</text>
+
+  <rect x="36" y="942" width="218" height="92" rx="6" class="card-white" />
+  <text x="145" y="964" class="card-title-c">providers/ 抽象层</text>
+  <text x="145" y="984" class="card-text-c">ChatModel (main / light)</text>
+  <text x="145" y="1002" class="card-text-c">Embedding · Rerank</text>
+  <text x="145" y="1020" class="card-text-c">WebSearchTool (Bocha)</text>
+
+  <rect x="266" y="942" width="218" height="92" rx="6" class="card-white" />
+  <text x="375" y="964" class="card-title-c">Milvus 2.5+</text>
+  <text x="375" y="984" class="card-text-c">travel_kb_chunks</text>
+  <text x="375" y="1002" class="card-text-c">1024维稠密 + 原生BM25</text>
+  <text x="375" y="1020" class="card-text-c">权限/有效期标量过滤</text>
+
+  <rect x="496" y="942" width="218" height="92" rx="6" class="card-white" />
+  <text x="605" y="964" class="card-title-c">Neo4j 5.x</text>
+  <text x="605" y="984" class="card-text-c">:TravelEntity 1~2 跳子图</text>
+  <text x="605" y="1002" class="card-text-c">ALL(r IN rels) 逐跳过滤</text>
+  <text x="605" y="1020" class="card-text-c">异常自动降级纯向量检索</text>
+
+  <rect x="726" y="942" width="218" height="92" rx="6" class="card-white" />
+  <text x="835" y="964" class="card-title-c">MySQL 8.0</text>
+  <text x="835" y="984" class="card-text-c">kb_document 权威账本</text>
+  <text x="835" y="1002" class="card-text-c">精排前批量实时核验</text>
+  <text x="835" y="1020" class="card-text-c">缓存命中二次权限核验</text>
+
+  <rect x="956" y="942" width="218" height="92" rx="6" class="card-white" />
+  <text x="1065" y="964" class="card-title-c">MongoDB 7.x</text>
+  <text x="1065" y="984" class="card-text-c">chat_sessions / messages</text>
+  <text x="1065" y="1002" class="card-text-c">N=6 轮滑窗多轮记忆</text>
+  <text x="1065" y="1020" class="card-text-c">不可变引用与图谱快照</text>
+
+  <rect x="1186" y="942" width="218" height="92" rx="6" class="card-white" />
+  <text x="1295" y="964" class="card-title-c">Redis</text>
+  <text x="1295" y="984" class="card-text-c">热点缓存 tk:cache:qa:*</text>
+  <text x="1295" y="1002" class="card-text-c">版本号 tk:cache:qa:epoch</text>
+  <text x="1295" y="1020" class="card-text-c">C 端问答/联网滑窗限流</text>
+</svg>
+</body>
+</html>

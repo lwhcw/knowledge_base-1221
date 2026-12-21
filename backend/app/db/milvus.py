@@ -81,7 +81,11 @@ def ensure_milvus_collection_sync() -> None:
         info = client.describe_collection(collection_name)
         actual_desc = info.get("description", "")
         # 已建表时强制比对 description 版本锁，防止模型切换后静默产生错误召回
-        verify_collection_description(actual_desc, expected_desc)
+        try:
+            verify_collection_description(actual_desc, expected_desc)
+        except RuntimeError:
+            logger.critical("Milvus Embedding 元数据不匹配，请修正配置或重建索引")
+            raise
         logger.info("Milvus collection '{}' verified: {}", collection_name, actual_desc)
         return
 

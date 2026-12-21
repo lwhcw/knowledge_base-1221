@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>M07 图片鉴权代理模块流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #eaf6ff;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  }
+  svg { display: block; }
+  .title { font-size: 26px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .subtitle { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+  .layer-box { fill: #b8def8; stroke: #1e293b; stroke-width: 2; }
+  .layer-title { font-size: 16px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .card-box { fill: #f0f8ff; stroke: #1e293b; stroke-width: 1.5; }
+  .card-box-white { fill: #ffffff; stroke: #1e293b; stroke-width: 1.5; }
+  .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+  .card-title-c { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+  .card-text { font-size: 12px; font-weight: 400; fill: #1e293b; }
+  .card-text-c { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+  .card-muted { font-size: 11.5px; font-weight: 400; fill: #334155; }
+  .card-muted-c { font-size: 11.5px; font-weight: 400; fill: #334155; text-anchor: middle; }
+  .node-box { fill: #c7e5fb; stroke: #1e293b; stroke-width: 1.2; }
+  .node-text { font-size: 12px; font-weight: 600; fill: #0f172a; text-anchor: middle; }
+  .node-sub { font-size: 11px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+  .arrow-line { stroke: #0f172a; stroke-width: 1.5; fill: none; }
+  .block-arrow { fill: #0f172a; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="924" viewBox="0 0 1360 924">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a" />
+    </marker>
+  </defs>
+
+  <!-- 主标题 -->
+  <text x="680" y="32" class="title">M07 图片鉴权代理模块流程图</text>
+  <text x="680" y="54" class="subtitle">MinIO 私有桶统一流式代理 · D4 在线访问 vs 管理预览双模式隔离 · HMAC-SHA256 短时签名与差异化缓存</text>
+
+  <!-- ==================== Layer 1: 请求入口层 ==================== -->
+  <rect x="16" y="70" width="1328" height="118" rx="10" class="layer-box" />
+  <text x="680" y="96" class="layer-title">统一请求入口层（backend/app/api/v1/common_images.py · schemas/image.py）</text>
+
+  <rect x="34" y="108" width="636" height="68" rx="6" class="card-box-white" />
+  <text x="50" y="129" class="card-title">图片二进制流代理：GET /api/v1/common/images/{image_key}?token=</text>
+  <text x="50" y="148" class="card-text">正则校验 image_key（^[a-zA-Z0-9_-]{8,64}$，非法返 40401）</text>
+  <text x="50" y="166" class="card-muted">支持无凭证（public）、Query ?token=（短时签名）或 Header Authorization: Bearer &lt;JWT&gt;</text>
+
+  <rect x="690" y="108" width="636" height="68" rx="6" class="card-box-white" />
+  <text x="706" y="129" class="card-title">B 端批量签名签发 / 续期：POST /api/v1/common/images/sign</text>
+  <text x="706" y="148" class="card-text">入参：image_keys（1~50，自动去重）+ purpose（"online" | "admin_preview"）</text>
+  <text x="706" y="166" class="card-muted">强校验 B 端 JWT（get_b_context）· 不可用或已删除图片在返回列表中静默忽略</text>
+
+  <!-- 向下粗箭头 1 -->
+  <polygon points="670,194 690,194 690,210 700,210 680,228 660,210 670,210" class="block-arrow" />
+
+  <!-- ==================== Layer 2: 签发与校验层 ==================== -->
+  <rect x="16" y="234" width="1328" height="298" rx="10" class="layer-box" />
+  <text x="680" y="260" class="layer-title">短时签名签发与双模式权限校验层（image_proxy_service.py + core/security.py）</text>
+
+  <!-- 路径 1：签名签发 -->
+  <rect x="34" y="272" width="1292" height="80" rx="6" class="card-box-white" />
+  <text x="50" y="293" class="card-title">路径 1 · 短时签名签发（generate_image_token / build_image_url）</text>
+
+  <rect x="50" y="302" width="234" height="40" rx="5" class="node-box" />
+  <text x="167" y="319" class="node-text">校验 B 端 JWT 身份与状态</text>
+  <text x="167" y="334" class="node-sub">未登出黑名单 &amp; status==1</text>
+  <line x1="284" y1="322" x2="312" y2="322" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="316" y="302" width="330" height="40" rx="5" class="node-box" />
+  <text x="481" y="319" class="node-text">区分 purpose 角色边界</text>
+  <text x="481" y="334" class="node-sub">online(全员) / admin_preview(限 admin/editor, 否 40302)</text>
+  <line x1="646" y1="322" x2="674" y2="322" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="678" y="302" width="302" height="40" rx="5" class="node-box" />
+  <text x="829" y="319" class="node-text">构造规范签名载荷</text>
+  <text x="829" y="334" class="node-sub">img:{purpose}:{image_key}:{exp_ts} (TTL 300s)</text>
+  <line x1="980" y1="322" x2="1008" y2="322" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1012" y="302" width="298" height="40" rx="5" class="node-box" />
+  <text x="1161" y="319" class="node-text">HMAC-SHA256 派生密钥签发</text>
+  <text x="1161" y="334" class="node-sub">输出 ?token={purpose}.{exp}.{sig}</text>
+
+  <!-- 路径 2：在线访问 -->
+  <rect x="34" y="362" width="1292" height="82" rx="6" class="card-box-white" />
+  <text x="50" y="383" class="card-title">路径 2 · 在线访问校验（无 token、purpose="online" 或 B 端 JWT）</text>
+
+  <rect x="50" y="392" width="222" height="42" rx="5" class="node-box" />
+  <text x="161" y="409" class="node-text">联查图片与文档元数据</text>
+  <text x="161" y="424" class="node-sub">kb_document_image ⋈ kb_document</text>
+  <line x1="272" y1="413" x2="296" y2="413" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="300" y="392" width="214" height="42" rx="5" class="node-box" />
+  <text x="407" y="409" class="node-text">取最严有效可见性</text>
+  <text x="407" y="424" class="node-sub">img 或 doc 任一 internal 即 internal</text>
+  <line x1="514" y1="413" x2="538" y2="413" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="542" y="392" width="278" height="42" rx="5" class="node-box" />
+  <text x="681" y="409" class="node-text">internal 强校验合法凭证</text>
+  <text x="681" y="424" class="node-sub">有效 online 签名或 B 端 JWT · 失败 40301</text>
+  <line x1="820" y1="413" x2="844" y2="413" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="848" y="392" width="270" height="42" rx="5" class="node-box" />
+  <text x="983" y="409" class="node-text">强校验在线可用状态（上海时区）</text>
+  <text x="983" y="424" class="node-sub">未删 / 启用 / ready / 有效期内 / 当前版本</text>
+  <line x1="1118" y1="413" x2="1142" y2="413" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1146" y="392" width="164" height="42" rx="5" class="node-box" />
+  <text x="1228" y="409" class="node-text">放行 / 状态拦截</text>
+  <text x="1228" y="424" class="node-sub">任一不满足返 40401</text>
+
+  <!-- 路径 3：管理预览 -->
+  <rect x="34" y="454" width="1292" height="66" rx="6" class="card-box" />
+  <text x="50" y="474" class="card-title">路径 3 · B 端管理预览校验（purpose="admin_preview"）</text>
+
+  <rect x="50" y="482" width="368" height="30" rx="5" class="node-box" />
+  <text x="234" y="501" class="node-text">verify_image_token 恒定时间验签（防时序攻击/跨图重放）</text>
+  <line x1="418" y1="497" x2="450" y2="497" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="454" y="482" width="384" height="30" rx="5" class="node-box" />
+  <text x="646" y="501" class="node-text">仅需校验 img/doc 未软删（is_deleted=0）且对象未物理删</text>
+  <line x1="838" y1="497" x2="870" y2="497" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="874" y="482" width="436" height="30" rx="5" class="node-box" />
+  <text x="1092" y="501" class="node-text">跳过启用/过期/版本校验，放行预览历史归档或禁用文档图片</text>
+
+  <!-- 向下粗箭头 2 -->
+  <polygon points="670,538 690,538 690,554 700,554 680,572 660,554 670,554" class="block-arrow" />
+
+  <!-- ==================== Layer 3: 流式输出与缓存头层 ==================== -->
+  <rect x="16" y="578" width="1328" height="162" rx="10" class="layer-box" />
+  <text x="680" y="604" class="layer-title">流式输出、安全防护与差异化缓存头层（D4）</text>
+
+  <!-- 流式读取条 -->
+  <rect x="34" y="616" width="1292" height="50" rx="6" class="card-box" />
+  <rect x="50" y="624" width="292" height="34" rx="5" class="node-box" />
+  <text x="196" y="645" class="node-text">MinIO 私有桶 64KB 分块异步流式读取</text>
+  <line x1="342" y1="641" x2="368" y2="641" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="372" y="624" width="322" height="34" rx="5" class="node-box" />
+  <text x="533" y="645" class="node-text">MIME 白名单校验（png/jpeg/webp/gif）</text>
+  <line x1="694" y1="641" x2="720" y2="641" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="724" y="624" width="274" height="34" rx="5" class="node-box" />
+  <text x="861" y="645" class="node-text">强制 X-Content-Type-Options: nosniff</text>
+  <line x1="998" y1="641" x2="1024" y2="641" class="arrow-line" marker-end="url(#ah)" />
+
+  <rect x="1028" y="624" width="282" height="34" rx="5" class="node-box" />
+  <text x="1169" y="645" class="node-text">finally 强制 close + release_conn 释放</text>
+
+  <!-- 3 个缓存策略卡片 -->
+  <rect x="34" y="674" width="420" height="54" rx="6" class="card-box-white" />
+  <text x="244" y="694" class="card-title-c">public 在线图片（HTTP 200）</text>
+  <text x="244" y="713" class="card-text-c">Cache-Control: public, max-age=min(60, 剩余有效秒)</text>
+
+  <rect x="470" y="674" width="420" height="54" rx="6" class="card-box-white" />
+  <text x="680" y="694" class="card-title-c">internal 在线 / admin_preview（HTTP 200）</text>
+  <text x="680" y="713" class="card-text-c">Cache-Control: private, no-store  |  Pragma: no-cache</text>
+
+  <rect x="906" y="674" width="420" height="54" rx="6" class="card-box-white" />
+  <text x="1116" y="694" class="card-title-c">鉴权失败与异常（403 / 404 / 5xx）</text>
+  <text x="1116" y="713" class="card-text-c">统一 JSON 错误响应 · 一律强制 Cache-Control: no-store</text>
+
+  <!-- 向下粗箭头 3 -->
+  <polygon points="670,746 690,746 690,762 700,762 680,780 660,762 670,762" class="block-arrow" />
+
+  <!-- ==================== Layer 4: 存储层 ==================== -->
+  <rect x="16" y="786" width="1328" height="122" rx="10" class="layer-box" />
+  <text x="680" y="812" class="layer-title">只读数据存储层（禁止前端直连 MinIO，无状态水平扩展）</text>
+
+  <rect x="34" y="824" width="636" height="70" rx="6" class="card-box-white" />
+  <text x="50" y="846" class="card-title">MySQL · kb_document_image &amp; kb_document（models/document.py）</text>
+  <text x="50" y="866" class="card-text">读取 image_key / minio_object_key / mime_type / version / visibility</text>
+  <text x="50" y="884" class="card-muted">实时核验关联文档 is_deleted / is_enabled / parse_status / current_version / valid_from~valid_to</text>
+
+  <rect x="690" y="824" width="636" height="70" rx="6" class="card-box-white" />
+  <text x="706" y="846" class="card-title">MinIO 私有桶 · kb-images（Private Bucket）</text>
+  <text x="706" y="866" class="card-text">仅由后端代理通过 minio_object_key 流式读取原始二进制字节</text>
+  <text x="706" y="884" class="card-muted">捕获 S3Error(NoSuchKey) 映射为 40401 · 不向客户端暴露桶名或内部堆栈</text>
+</svg>
+</body>
+</html>

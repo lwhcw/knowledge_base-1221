@@ -69,7 +69,7 @@ def configure_logging(log_level: str = "INFO") -> None:
 
     def _patcher(record: dict) -> None:
         # 每次写日志时动态读取当前协程的 trace_id，避免跨请求串号
-        record["extra"]["trace_id"] = get_trace_id()
+        record["extra"].setdefault("trace_id", get_trace_id())
 
     logger.configure(patcher=_patcher)
     # 关闭 backtrace/diagnose 避免生产异常堆栈把局部变量（如密钥、Token）打印到日志中
@@ -98,6 +98,7 @@ class TraceIdMiddleware(BaseHTTPMiddleware):
         # 优先透传上游网关（如 Nginx）传入的 X-Trace-Id，便于跨层排障
         incoming = request.headers.get("X-Trace-Id", "").strip()
         trace_id = incoming if incoming else generate_trace_id()
+        request.state.trace_id = trace_id
         token = _trace_id_var.set(trace_id)
         try:
             response = await call_next(request)

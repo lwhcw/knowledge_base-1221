@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>M03 知识库文档管理模块流程图</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #eaf6ff;
+    font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+  }
+  svg {
+    display: block;
+    background: #eaf6ff;
+  }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1020" viewBox="0 0 1440 1020">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1e293b" />
+    </marker>
+    <style>
+      text { font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif; }
+      .main-title { font-size: 26px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .sub-title { font-size: 13px; font-weight: 400; fill: #334155; text-anchor: middle; }
+      .layer-box { fill: #b8def8; stroke: #1e293b; stroke-width: 2; }
+      .layer-title { font-size: 16px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .card-box { fill: #f0f8ff; stroke: #1e293b; stroke-width: 1.5; }
+      .card-white { fill: #ffffff; stroke: #1e293b; stroke-width: 1.5; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .card-title-c { font-size: 14px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .card-text { font-size: 12px; font-weight: 400; fill: #1e293b; }
+      .card-text-c { font-size: 12px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+      .card-muted { font-size: 11.5px; font-weight: 400; fill: #334155; }
+      .mini-box { fill: #c7e5fb; stroke: #1e293b; stroke-width: 1.2; }
+      .mini-title { font-size: 13px; font-weight: 700; fill: #0f172a; text-anchor: middle; }
+      .mini-text { font-size: 11.5px; font-weight: 400; fill: #1e293b; text-anchor: middle; }
+      .flow-line { stroke: #1e293b; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .block-arrow { fill: #0f172a; }
+    </style>
+  </defs>
+
+  <!-- 标题区 -->
+  <text x="720" y="32" class="main-title">M03 知识库文档管理模块流程图</text>
+  <text x="720" y="56" class="sub-title">B 端文档全生命周期管理 · 15 个 REST 接口 · 元数据热同步零重向量化 · Celery 双队列异步编排</text>
+
+  <!-- ==================== Layer 1: B 端管理入口层 ==================== -->
+  <rect x="16" y="74" width="1408" height="106" rx="10" class="layer-box" />
+  <text x="720" y="98" class="layer-title">B 端管理入口层（M11 后台前端 apps/b-admin · Element Plus）</text>
+
+  <rect x="36" y="110" width="330" height="56" rx="6" class="card-white" />
+  <text x="201" y="131" class="card-title-c">文档列表与多维筛选</text>
+  <text x="201" y="151" class="card-text-c">目的地前缀 · 五大品类 · 临期 ≤7 天高亮</text>
+
+  <rect x="382" y="110" width="330" height="56" rx="6" class="card-white" />
+  <text x="547" y="131" class="card-title-c">上传 / 批量上传 / 版本替换</text>
+  <text x="547" y="151" class="card-text-c">docx/pdf/md/txt ≤50MB · 批量 ≤20 文件</text>
+
+  <rect x="728" y="110" width="330" height="56" rx="6" class="card-white" />
+  <text x="893" y="131" class="card-title-c">四维详情抽屉与下载</text>
+  <text x="893" y="151" class="card-text-c">标准MD · 切片分页 · 内嵌图 · Neo4j子图 · 版本历史</text>
+
+  <rect x="1074" y="110" width="330" height="56" rx="6" class="card-white" />
+  <text x="1239" y="131" class="card-title-c">热编辑 / 启停 / 重试 / 软删</text>
+  <text x="1239" y="151" class="card-text-c">Bearer JWT 鉴权 · admin/editor 写 · staff 只读</text>
+
+  <!-- Block Arrow 1 -> 2 -->
+  <polygon points="710,182 730,182 730,198 742,198 720,214 698,198 710,198" class="block-arrow" />
+
+  <!-- ==================== Layer 2: API 路由层 ==================== -->
+  <rect x="16" y="216" width="1408" height="156" rx="10" class="layer-box" />
+  <text x="720" y="240" class="layer-title">API 路由与 RBAC 鉴权层（backend/app/api/v1/b_docs.py · 15 个 REST 接口）</text>
+
+  <rect x="36" y="252" width="444" height="106" rx="6" class="card-box" />
+  <text x="52" y="274" class="card-title">① 上传 / 批量上传 / 换版 / 重试（admin, editor）</text>
+  <text x="52" y="295" class="card-text">• POST /api/v1/b/documents（单文件上传触发入库）</text>
+  <text x="52" y="314" class="card-text">• POST /api/v1/b/documents/batch（≤20 文件部分成功）</text>
+  <text x="52" y="333" class="card-text">• POST /api/v1/b/documents/{doc_id}/versions（换版）</text>
+  <text x="52" y="350" class="card-text">• POST /api/v1/b/documents/{doc_id}/retry（失败重试）</text>
+
+  <rect x="498" y="252" width="444" height="106" rx="6" class="card-box" />
+  <text x="514" y="274" class="card-title">② 列表筛选 / 四维详情 / 下载（admin, editor, staff）</text>
+  <text x="514" y="295" class="card-text">• GET /api/v1/b/documents &amp; /{doc_id}（列表与详情）</text>
+  <text x="514" y="314" class="card-text">• GET /{doc_id}/markdown | /chunks（MD 与 Milvus 切片）</text>
+  <text x="514" y="333" class="card-text">• GET /{doc_id}/images | /graph（图片代理与 Neo4j 子图）</text>
+  <text x="514" y="350" class="card-text">• GET /{doc_id}/versions | /download?type=raw|md</text>
+
+  <rect x="960" y="252" width="444" height="106" rx="6" class="card-box" />
+  <text x="976" y="274" class="card-title">③ 元数据热编辑 / 启停 / 软删除（admin, editor）</text>
+  <text x="976" y="295" class="card-text">• PUT /api/v1/b/documents/{doc_id}（元数据热编辑）</text>
+  <text x="976" y="314" class="card-text">• PATCH /api/v1/b/documents/{doc_id}/status（启停）</text>
+  <text x="976" y="333" class="card-text">• DELETE /api/v1/b/documents/{doc_id}（软删+级联清理）</text>
+  <text x="976" y="350" class="card-muted">鉴权：get_current_b_user + require_roles（40101 / 40302）</text>
+
+  <!-- Block Arrow 2 -> 3 -->
+  <polygon points="710,374 730,374 730,390 742,390 720,406 698,390 710,390" class="block-arrow" />
+
+  <!-- ==================== Layer 3: 核心业务流程层 ==================== -->
+  <rect x="16" y="408" width="1408" height="398" rx="10" class="layer-box" />
+  <text x="720" y="432" class="layer-title">核心业务流程层（document_service.py · metadata_sync_service.py · beat_tasks.py）</text>
+
+  <!-- Process Box A: 上传 / 换版 / 重试链 -->
+  <rect x="36" y="444" width="1368" height="108" rx="6" class="card-box" />
+  <text x="52" y="465" class="card-title">上传 / 换版 / 重试主链（DocumentService：upload_single / upload_new_version / retry_ingest）</text>
+
+  <rect x="52" y="476" width="238" height="62" rx="5" class="mini-box" />
+  <text x="171" y="497" class="mini-title">1. 格式与元数据校验</text>
+  <text x="171" y="514" class="mini-text">白名单+魔数 · ≤50MB(40002)</text>
+  <text x="171" y="530" class="mini-text">日期校验(40003) · 字典校验</text>
+  <line x1="290" y1="507" x2="322" y2="507" class="flow-line" />
+
+  <rect x="324" y="476" width="238" height="62" rx="5" class="mini-box" />
+  <text x="443" y="497" class="mini-title">2. 分布式锁冲突检查</text>
+  <text x="443" y="514" class="mini-text">检查 tk:lock:doc:{doc_id}</text>
+  <text x="443" y="530" class="mini-text">及进行中版本，冲突返 40902</text>
+  <line x1="562" y1="507" x2="594" y2="507" class="flow-line" />
+
+  <rect x="596" y="476" width="238" height="62" rx="5" class="mini-box" />
+  <text x="715" y="497" class="mini-title">3. 原文件归档 MinIO</text>
+  <text x="715" y="514" class="mini-text">kb-raw-docs/{id}/v{n}/{name}</text>
+  <text x="715" y="530" class="mini-text">算 SHA-256 · 事务失败回滚删对象</text>
+  <line x1="834" y1="507" x2="866" y2="507" class="flow-line" />
+
+  <rect x="868" y="476" width="238" height="62" rx="5" class="mini-box" />
+  <text x="987" y="497" class="mini-title">4. 写 MySQL (pending)</text>
+  <text x="987" y="514" class="mini-text">写版本记录 + sys_audit_log</text>
+  <text x="987" y="530" class="mini-text">换版不改 current_ver 保旧版在线</text>
+  <line x1="1106" y1="507" x2="1138" y2="507" class="flow-line" />
+
+  <rect x="1140" y="476" width="248" height="62" rx="5" class="mini-box" />
+  <text x="1264" y="497" class="mini-title">5. 投递 ingest_queue</text>
+  <text x="1264" y="514" class="mini-text">派发 ingest_document_task</text>
+  <text x="1264" y="530" class="mini-text">进入 M04 异步入库流水线</text>
+
+  <!-- Process Box B: 热同步与软删链 -->
+  <rect x="36" y="564" width="1368" height="108" rx="6" class="card-box" />
+  <text x="52" y="585" class="card-title">元数据热同步与软删链（MetadataSyncService.sync_document_metadata · 严禁重新向量化）</text>
+
+  <rect x="52" y="596" width="238" height="62" rx="5" class="mini-box" />
+  <text x="171" y="617" class="mini-title">1. 短时持锁写 MySQL</text>
+  <text x="171" y="634" class="mini-text">更新元数据 / 启停 / 软删</text>
+  <text x="171" y="650" class="mini-text">同步 kb_document_image 可见性</text>
+  <line x1="290" y1="627" x2="322" y2="627" class="flow-line" />
+
+  <rect x="324" y="596" width="238" height="62" rx="5" class="mini-box" />
+  <text x="443" y="617" class="mini-title">2. 逻辑失效热点缓存</text>
+  <text x="443" y="634" class="mini-text">MySQL 提交后立即执行</text>
+  <text x="443" y="650" class="mini-text">INCR tk:cache:qa:epoch</text>
+  <line x1="562" y1="627" x2="594" y2="627" class="flow-line" />
+
+  <rect x="596" y="596" width="238" height="62" rx="5" class="mini-box" />
+  <text x="715" y="617" class="mini-title">3. 同步 Milvus 标量</text>
+  <text x="715" y="634" class="mini-text">upsert 保原 dense_vector</text>
+  <text x="715" y="650" class="mini-text">省略 sparse(原生BM25自动重算)</text>
+  <line x1="834" y1="627" x2="866" y2="627" class="flow-line" />
+
+  <rect x="868" y="596" width="238" height="62" rx="5" class="mini-box" />
+  <text x="987" y="617" class="mini-title">4. 同步 Neo4j 关系属性</text>
+  <text x="987" y="634" class="mini-text">更新 visibility / is_enabled</text>
+  <text x="987" y="650" class="mini-text">valid_ts / category / dest_path</text>
+  <line x1="1106" y1="627" x2="1138" y2="627" class="flow-line" />
+
+  <rect x="1140" y="596" width="248" height="62" rx="5" class="mini-box" />
+  <text x="1264" y="617" class="mini-title">5. 失败补偿 / 软删清理</text>
+  <text x="1264" y="634" class="mini-text">失败转 sync_metadata_task(重读MySQL)</text>
+  <text x="1264" y="650" class="mini-text">软删派发 delete_document_assets</text>
+
+  <!-- Process Box C: 定时巡检 -->
+  <rect x="36" y="684" width="1368" height="106" rx="6" class="card-box" />
+  <text x="52" y="705" class="card-title">定时巡检与僵死回收（backend/app/tasks/beat_tasks.py · Celery Beat 投递 maintenance_queue）</text>
+
+  <rect x="52" y="716" width="652" height="60" rx="5" class="mini-box" />
+  <text x="378" y="738" class="mini-title">每日过期巡检：check_expired_documents_task（Cron 5 0 * * * Asia/Shanghai）</text>
+  <text x="378" y="758" class="mini-text">扫描昨日到期文档 → INCR tk:cache:qa:epoch 瞬时失效缓存 → 写 sys_audit_log（检索端按时间戳自动屏蔽）</text>
+
+  <rect x="736" y="716" width="652" height="60" rx="5" class="mini-box" />
+  <text x="1062" y="738" class="mini-title">僵死任务回收：reap_stale_processing_tasks（Cron */15 * * * *）</text>
+  <text x="1062" y="758" class="mini-text">扫 processing 超 30 分钟且 Redis 锁已释放的记录 → 标记 failed（超时中断）并允许 B 端一键重试</text>
+
+  <!-- Block Arrow 3 -> 4 -->
+  <polygon points="710,808 730,808 730,824 742,824 720,840 698,824 710,824" class="block-arrow" />
+
+  <!-- ==================== Layer 4: 数据存储与队列层 ==================== -->
+  <rect x="16" y="842" width="1408" height="158" rx="10" class="layer-box" />
+  <text x="720" y="866" class="layer-title">数据存储与异步队列层</text>
+
+  <rect x="36" y="878" width="218" height="106" rx="6" class="card-white" />
+  <text x="145" y="901" class="card-title-c">MySQL 8.0</text>
+  <text x="145" y="922" class="card-text-c">kb_document / version</text>
+  <text x="145" y="941" class="card-text-c">kb_document_image</text>
+  <text x="145" y="960" class="card-text-c">dict_destination / audit</text>
+
+  <rect x="266" y="878" width="218" height="106" rx="6" class="card-white" />
+  <text x="375" y="901" class="card-title-c">MinIO (Private)</text>
+  <text x="375" y="922" class="card-text-c">kb-raw-docs（原文件）</text>
+  <text x="375" y="941" class="card-text-c">kb-parsed-md（标准MD）</text>
+  <text x="375" y="960" class="card-text-c">kb-images（鉴权代理图）</text>
+
+  <rect x="496" y="878" width="218" height="106" rx="6" class="card-white" />
+  <text x="605" y="901" class="card-title-c">Milvus 2.5+</text>
+  <text x="605" y="922" class="card-text-c">travel_kb_chunks</text>
+  <text x="605" y="941" class="card-text-c">切片分页预览查询</text>
+  <text x="605" y="960" class="card-text-c">标量热更新（省sparse）</text>
+
+  <rect x="726" y="878" width="218" height="106" rx="6" class="card-white" />
+  <text x="835" y="901" class="card-title-c">Neo4j 5.x</text>
+  <text x="835" y="922" class="card-text-c">:TravelEntity 子图预览</text>
+  <text x="835" y="941" class="card-text-c">关系属性实时热更新</text>
+  <text x="835" y="960" class="card-text-c">软删快速禁用与清理</text>
+
+  <rect x="956" y="878" width="218" height="106" rx="6" class="card-white" />
+  <text x="1065" y="901" class="card-title-c">Redis</text>
+  <text x="1065" y="922" class="card-text-c">分布式锁 tk:lock:doc:{id}</text>
+  <text x="1065" y="941" class="card-text-c">缓存版本 tk:cache:qa:epoch</text>
+  <text x="1065" y="960" class="card-text-c">Celery Broker 队列</text>
+
+  <rect x="1186" y="878" width="218" height="106" rx="6" class="card-white" />
+  <text x="1295" y="901" class="card-title-c">Celery 双队列</text>
+  <text x="1295" y="922" class="card-text-c">ingest_queue（文档入库）</text>
+  <text x="1295" y="941" class="card-text-c">maintenance_queue</text>
+  <text x="1295" y="960" class="card-text-c">（补偿 / 清理 / 巡检）</text>
+</svg>
+</body>
+</html>

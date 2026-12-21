@@ -11,9 +11,12 @@
 
 from celery import Celery
 from celery.schedules import crontab
+from celery.signals import worker_init
 from kombu import Queue
+from loguru import logger
 
 from app.core.config import get_settings
+from app.db.milvus import close_milvus, ensure_milvus_collection_sync
 
 settings = get_settings()
 
@@ -22,6 +25,21 @@ celery_app = Celery(
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
 )
+
+
+@worker_init.connect
+def verify_worker_milvus(**kwargs) -> None:
+    """在 Worker 接收任务前核验或创建集合，校验失败时退出进程。"""
+    if get_settings().APP_ENV == "test":
+        return
+    try:
+        ensure_milvus_collection_sync()
+    except Exception as exc:
+        logger.bind(error_type=type(exc).__name__).critical("Worker 无法确认 Milvus Embedding 元数据")
+        # Celery 信号会吞掉普通异常，明确退出才能阻止不兼容 Worker 开始消费。
+        raise SystemExit(1) from None
+    finally:
+        close_milvus()
 
 # 强制拆分 ingest_queue（耗时解析/向量化/图谱）与 maintenance_queue（清理/热同步/巡检），
 # 防止大文档批量解析占满 Worker 导致旧版清理、元数据热同步和定时巡检饥饿阻塞

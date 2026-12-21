@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>旅游掌柜智库（RAG）整体系统架构与代码地图</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #eaf6ff;
+      font-family: 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', sans-serif;
+    }
+    svg { display: block; }
+  </style>
+</head>
+<body>
+  <svg width="1480" height="954" viewBox="0 0 1480 954" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#1e293b"/>
+      </marker>
+    </defs>
+
+    <!-- 背景 -->
+    <rect x="0" y="0" width="1480" height="954" fill="#eaf6ff"/>
+
+    <!-- 主标题与副标题 -->
+    <text x="740" y="34" text-anchor="middle" font-size="26" font-weight="700" fill="#0f172a">旅游掌柜智库（RAG）整体系统架构与代码地图</text>
+    <text x="740" y="57" text-anchor="middle" font-size="13" fill="#334155">Python 3.11 + FastAPI + LangGraph + Celery 5 + 五库存储（MySQL / Milvus 2.5+ / Neo4j / MongoDB / MinIO）+ Vue 3 pnpm Monorepo</text>
+
+    <!-- ==================== Layer 1: 前端层 ==================== -->
+    <rect x="10" y="74" width="1460" height="116" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="98" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">前端层（Frontend Layer — frontend/ pnpm Monorepo，无 TailwindCSS）</text>
+
+    <rect x="30" y="110" width="450" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="255" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">C 端游客前台（apps/c-web）</text>
+    <text x="255" y="150" text-anchor="middle" font-size="12" fill="#1e293b">Vue 3 + TS + Vant 4 · 独立 H5 样式 · 构建至 /c/</text>
+    <text x="255" y="168" text-anchor="middle" font-size="12" fill="#334155">流式问答 / 目的地品类筛选 / 多会话切换 / 引用溯源 / 点踩反馈</text>
+
+    <rect x="515" y="110" width="450" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="740" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端管理后台（apps/b-admin）</text>
+    <text x="740" y="150" text-anchor="middle" font-size="12" fill="#1e293b">Vue 3 + TS + Element Plus + ECharts · 构建至 /b/</text>
+    <text x="740" y="168" text-anchor="middle" font-size="12" fill="#334155">文档上传切版 / 字典树管理 / 内部问答 / 缺口看板 / 账号权限</text>
+
+    <rect x="1000" y="110" width="450" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1225" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">共享组件与契约包（packages/shared）</text>
+    <text x="1225" y="150" text-anchor="middle" font-size="12" fill="#1e293b">共享 TS 类型 · SSE 事件流客户端 · MarkdownRenderer</text>
+    <text x="1225" y="168" text-anchor="middle" font-size="12" fill="#334155">{{IMG:img_uuid}} 鉴权图片组件 · [1] 事实引用卡片映射</text>
+
+    <!-- 粗黑向下箭头 1 -->
+    <polygon points="732,193 748,193 748,208 758,208 740,221 722,208 732,208" fill="#0f172a"/>
+
+    <!-- ==================== Layer 2: API 与中间件层 ==================== -->
+    <rect x="10" y="224" width="1460" height="134" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="248" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">API 与中间件层（backend/app/api/v1/ + app/core/）</text>
+
+    <rect x="30" y="260" width="340" height="86" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="200" y="280" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">公共中间件与依赖（app/core/）</text>
+    <text x="200" y="299" text-anchor="middle" font-size="12" fill="#1e293b">trace.py (trace_id) · response.py · exceptions.py</text>
+    <text x="200" y="317" text-anchor="middle" font-size="12" fill="#1e293b">security.py (JWT/bcrypt) · rate_limit.py (滑窗)</text>
+    <text x="200" y="335" text-anchor="middle" font-size="12" fill="#334155">deps.py：服务端强制注入 access_scope</text>
+
+    <rect x="388" y="260" width="320" height="86" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="548" y="280" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">C 端接口（/api/v1/c/*）</text>
+    <text x="548" y="299" text-anchor="middle" font-size="12" fill="#1e293b">c_chat.py：SSE 问答 · 会话列表/清空</text>
+    <text x="548" y="317" text-anchor="middle" font-size="12" fill="#1e293b">c_dict.py：只读目的地树与品类标签</text>
+    <text x="548" y="335" text-anchor="middle" font-size="12" fill="#1e293b">c_feedback.py：点赞/点踩与缺口上报</text>
+
+    <rect x="726" y="260" width="404" height="86" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="928" y="280" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">B 端接口（/api/v1/b/*）</text>
+    <text x="928" y="299" text-anchor="middle" font-size="12" fill="#1e293b">b_auth.py (登录/登出/改密) · b_users.py (用户 CRUD)</text>
+    <text x="928" y="317" text-anchor="middle" font-size="12" fill="#1e293b">b_dict.py (字典树/标签) · b_docs.py (上传/切版/元数据)</text>
+    <text x="928" y="335" text-anchor="middle" font-size="12" fill="#1e293b">b_chat.py (内部问答) · b_feedback.py (缺口看板/审计)</text>
+
+    <rect x="1148" y="260" width="302" height="86" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1299" y="280" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">公共代理与入口</text>
+    <text x="1299" y="299" text-anchor="middle" font-size="12" fill="#1e293b">common_images.py (/common/images/{key})</text>
+    <text x="1299" y="317" text-anchor="middle" font-size="12" fill="#334155">图片鉴权代理 · D4 Cache-Control 契约</text>
+    <text x="1299" y="335" text-anchor="middle" font-size="12" fill="#1e293b">main.py (GET /health + 启动向量维度校验)</text>
+
+    <!-- 粗黑向下箭头 2 -->
+    <polygon points="732,361 748,361 748,376 758,376 740,389 722,376 732,376" fill="#0f172a"/>
+
+    <!-- ==================== Layer 3: 核心编排与业务层 ==================== -->
+    <rect x="10" y="392" width="1460" height="248" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="416" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">核心编排与业务层（app/ingestion/ + app/graph/ + app/services/）</text>
+
+    <!-- 左：文档入库流程 -->
+    <rect x="30" y="428" width="695" height="116" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="377" y="448" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">文档入库与版本替换流程（app/ingestion/ + app/tasks/）</text>
+    <text x="377" y="465" text-anchor="middle" font-size="11.5" fill="#334155">Redis 锁 tk:lock:doc:{id} · is_enabled=False 预写 · MySQL 事务唯一生效点（零真空、零重复召回）</text>
+
+    <!-- 6 个入库节点：x=44 起，宽 98，间距 16 -->
+    <rect x="44" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="93" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">上传校验</text>
+    <text x="93" y="517" text-anchor="middle" font-size="11" fill="#334155">原件存 MinIO</text>
+    <line x1="142" y1="503" x2="156" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="158" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="207" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">云端MinerU</text>
+    <text x="207" y="517" text-anchor="middle" font-size="11" fill="#334155">转标准 MD</text>
+    <line x1="256" y1="503" x2="270" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="272" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="321" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">抽图分块</text>
+    <text x="321" y="517" text-anchor="middle" font-size="11" fill="#334155">无 Base64</text>
+    <line x1="370" y1="503" x2="384" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="386" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="435" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">BGE-M3</text>
+    <text x="435" y="517" text-anchor="middle" font-size="11" fill="#334155">写 Milvus</text>
+    <line x1="484" y1="503" x2="498" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="500" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="549" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">LLM 抽取</text>
+    <text x="549" y="517" text-anchor="middle" font-size="11" fill="#334155">写 Neo4j</text>
+    <line x1="598" y1="503" x2="612" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="614" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="663" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">MySQL 事务</text>
+    <text x="663" y="517" text-anchor="middle" font-size="11" fill="#334155">切版清旧</text>
+
+    <!-- 右：智能问答流程 -->
+    <rect x="755" y="428" width="695" height="116" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1102" y="448" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">智能问答编排流程（app/graph/ LangGraph 状态机）</text>
+    <text x="1102" y="465" text-anchor="middle" font-size="11.5" fill="#334155">6 处全链路权限有效期过滤 · 热点缓存 epoch 隔离 · 非阻塞尾随自校验（TTFT ≤ 2.5s）</text>
+
+    <!-- 6 个问答节点：x=769 起，宽 98，间距 16 -->
+    <rect x="769" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="818" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">载入记忆</text>
+    <text x="818" y="517" text-anchor="middle" font-size="11" fill="#334155">热点缓存</text>
+    <line x1="867" y1="503" x2="881" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="883" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="932" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">意图路由</text>
+    <text x="932" y="517" text-anchor="middle" font-size="11" fill="#334155">槽位归一化</text>
+    <line x1="981" y1="503" x2="995" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="997" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1046" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">混合检索</text>
+    <text x="1046" y="517" text-anchor="middle" font-size="11" fill="#334155">向量+BM25+图</text>
+    <line x1="1095" y1="503" x2="1109" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="1111" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1160" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">MySQL核验</text>
+    <text x="1160" y="517" text-anchor="middle" font-size="11" fill="#334155">版本/时效</text>
+    <line x1="1209" y1="503" x2="1223" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="1225" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1274" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">精排/联网</text>
+    <text x="1274" y="517" text-anchor="middle" font-size="11" fill="#334155">Rerank+MCP</text>
+    <line x1="1323" y1="503" x2="1337" y2="503" stroke="#1e293b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <rect x="1339" y="476" width="98" height="54" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1388" y="499" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">流式生成</text>
+    <text x="1388" y="517" text-anchor="middle" font-size="11" fill="#334155">尾随自校验</text>
+
+    <!-- 下：支撑业务服务 -->
+    <rect x="30" y="556" width="1420" height="72" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="740" y="575" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">支撑业务服务层（app/services/）</text>
+
+    <!-- 6 个服务卡：x=44 起，宽 222，间距 12 -->
+    <rect x="44" y="584" width="222" height="36" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="155" y="600" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">M01 鉴权与审计</text>
+    <text x="155" y="615" text-anchor="middle" font-size="11" fill="#334155">auth / user / audit_service.py</text>
+
+    <rect x="278" y="584" width="222" height="36" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="389" y="600" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">M02 基础字典</text>
+    <text x="389" y="615" text-anchor="middle" font-size="11" fill="#334155">dict_service.py（树/别名/标签）</text>
+
+    <rect x="512" y="584" width="222" height="36" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="623" y="600" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">M03 文档管理</text>
+    <text x="623" y="615" text-anchor="middle" font-size="11" fill="#334155">doc_service.py（版本/元数据）</text>
+
+    <rect x="746" y="584" width="222" height="36" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="857" y="600" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">M06 会话记忆</text>
+    <text x="857" y="615" text-anchor="middle" font-size="11" fill="#334155">session_service.py（软清空）</text>
+
+    <rect x="980" y="584" width="222" height="36" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1091" y="600" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">M07 图片代理</text>
+    <text x="1091" y="615" text-anchor="middle" font-size="11" fill="#334155">image_service.py（短时签名）</text>
+
+    <rect x="1214" y="584" width="222" height="36" rx="5" fill="#c7e5fb" stroke="#1e293b" stroke-width="1.2"/>
+    <text x="1325" y="600" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">M08 反馈看板</text>
+    <text x="1325" y="615" text-anchor="middle" font-size="11" fill="#334155">feedback_service.py（审计快照）</text>
+
+    <!-- 粗黑向下箭头 3 -->
+    <polygon points="732,643 748,643 748,658 758,658 740,671 722,658 732,658" fill="#0f172a"/>
+
+    <!-- ==================== Layer 4: 能力适配与任务层 ==================== -->
+    <rect x="10" y="674" width="1460" height="116" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="698" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">能力适配与任务层（app/providers/ + app/tasks/ + app/db/ — 严禁业务层直引厂商 SDK）</text>
+
+    <!-- 6 个卡：x=30 起，宽 225，间距 14 -->
+    <rect x="30" y="710" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="142" y="730" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">ChatModel</text>
+    <text x="142" y="749" text-anchor="middle" font-size="12" fill="#1e293b">LLM 统一抽象接口</text>
+    <text x="142" y="766" text-anchor="middle" font-size="11.5" fill="#334155">qwen-plus / turbo (OpenAI兼容)</text>
+
+    <rect x="269" y="710" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="381" y="730" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">EmbeddingModel</text>
+    <text x="381" y="749" text-anchor="middle" font-size="12" fill="#1e293b">BAAI/bge-m3（1024 维）</text>
+    <text x="381" y="766" text-anchor="middle" font-size="11.5" fill="#334155">/v1/embeddings 仅输出稠密向量</text>
+
+    <rect x="508" y="710" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="620" y="730" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">RerankModel</text>
+    <text x="620" y="749" text-anchor="middle" font-size="12" fill="#1e293b">qwen3.7-text-rerank</text>
+    <text x="620" y="766" text-anchor="middle" font-size="11.5" fill="#334155">DashScope / LocalCompat 双实现</text>
+
+    <rect x="747" y="710" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="859" y="730" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">WebSearchTool</text>
+    <text x="859" y="749" text-anchor="middle" font-size="12" fill="#1e293b">官方 MCP SDK · Bocha</text>
+    <text x="859" y="766" text-anchor="middle" font-size="11.5" fill="#334155">可插拔 · 10s 超时自动降级</text>
+
+    <rect x="986" y="710" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1098" y="730" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">Celery 5 双队列</text>
+    <text x="1098" y="749" text-anchor="middle" font-size="12" fill="#1e293b">ingest_queue（入库解析）</text>
+    <text x="1098" y="766" text-anchor="middle" font-size="11.5" fill="#334155">maintenance_queue（清理/Beat）</text>
+
+    <rect x="1225" y="710" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1337" y="730" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">六库客户端封装</text>
+    <text x="1337" y="749" text-anchor="middle" font-size="12" fill="#1e293b">app/db/{mysql,milvus,neo4j,</text>
+    <text x="1337" y="766" text-anchor="middle" font-size="11.5" fill="#334155">mongo,minio,redis}.py</text>
+
+    <!-- 粗黑向下箭头 4 -->
+    <polygon points="732,793 748,793 748,808 758,808 740,821 722,808 732,808" fill="#0f172a"/>
+
+    <!-- ==================== Layer 5: 数据层 ==================== -->
+    <rect x="10" y="824" width="1460" height="116" rx="10" fill="#b8def8" stroke="#1e293b" stroke-width="2"/>
+    <text x="740" y="848" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">数据存储层（五库 + Redis — deploy/docker-compose.yml 统一编排）</text>
+
+    <rect x="30" y="860" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="142" y="880" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">MySQL 8.0</text>
+    <text x="142" y="899" text-anchor="middle" font-size="12" fill="#1e293b">业务与元数据主库</text>
+    <text x="142" y="916" text-anchor="middle" font-size="11.5" fill="#334155">用户 / 字典 / 文档 / 版本 / 反馈</text>
+
+    <rect x="269" y="860" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="381" y="880" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">Milvus 2.5+</text>
+    <text x="381" y="899" text-anchor="middle" font-size="12" fill="#1e293b">稠密向量 + 原生中文 BM25</text>
+    <text x="381" y="916" text-anchor="middle" font-size="11.5" fill="#334155">travel_kb_chunks · 标量权限过滤</text>
+
+    <rect x="508" y="860" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="620" y="880" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">Neo4j 5.x</text>
+    <text x="620" y="899" text-anchor="middle" font-size="12" fill="#1e293b">旅游业务知识图谱</text>
+    <text x="620" y="916" text-anchor="middle" font-size="11.5" fill="#334155">多跳关系 · 逐跳过滤权限与时效</text>
+
+    <rect x="747" y="860" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="859" y="880" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">MongoDB 7.x</text>
+    <text x="859" y="899" text-anchor="middle" font-size="12" fill="#1e293b">多轮会话与引用快照</text>
+    <text x="859" y="916" text-anchor="middle" font-size="11.5" fill="#334155">chat_sessions / chat_messages</text>
+
+    <rect x="986" y="860" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1098" y="880" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">MinIO（共用实例）</text>
+    <text x="1098" y="899" text-anchor="middle" font-size="12" fill="#1e293b">Private 对象存储分桶</text>
+    <text x="1098" y="916" text-anchor="middle" font-size="11.5" fill="#334155">原文件 / kb-parsed-md / kb-images</text>
+
+    <rect x="1225" y="860" width="225" height="68" rx="6" fill="#f0f8ff" stroke="#1e293b" stroke-width="1.5"/>
+    <text x="1337" y="880" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f172a">Redis 7</text>
+    <text x="1337" y="899" text-anchor="middle" font-size="12" fill="#1e293b">黑名单 · 限流 · 锁 · 缓存</text>
+    <text x="1337" y="916" text-anchor="middle" font-size="11.5" fill="#334155">Celery Broker + QA epoch 缓存</text>
+  </svg>
+</body>
+</html>
