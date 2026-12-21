@@ -2,7 +2,7 @@
 
 所属模块：Phase 0 公共基础（异步任务与定时调度层）
 核心职责：
-    初始化全局 `celery_app` 实例，按技术栈与红线 3 要求强制拆分耗时入库队列
+    初始化全局 `celery_app` 实例，注册 M04 入库任务，按技术栈与红线 3 要求强制拆分耗时入库队列
     `ingest_queue` 与维护清理/巡检队列 `maintenance_queue`，并注册 Celery Beat
     定时巡检计划（上海时区）。
 核心对外导出：
@@ -24,6 +24,7 @@ celery_app = Celery(
     "travel_kb",
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
+    include=["app.tasks.ingest_tasks"],
 )
 
 
@@ -34,7 +35,7 @@ def verify_worker_milvus(**kwargs) -> None:
         return
     try:
         ensure_milvus_collection_sync()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - 任意集合校验失败都必须阻止 Worker 消费
         logger.bind(error_type=type(exc).__name__).critical("Worker 无法确认 Milvus Embedding 元数据")
         # Celery 信号会吞掉普通异常，明确退出才能阻止不兼容 Worker 开始消费。
         raise SystemExit(1) from None

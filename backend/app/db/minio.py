@@ -3,15 +3,17 @@
 所属模块：Phase 0 公共基础（五库存储封装层）
 核心职责：
     管理同步 `minio.Minio` 客户端单例与异步线程包装，幂等创建三类业务私有 Bucket
-    （原始文档 `kb-raw-files`、标准 Markdown `kb-parsed-md`、抽取图片 `kb-images`），
+    （原始文档 `kb-raw-docs`、标准 Markdown `kb-parsed-md`、抽取图片 `kb-images`），
     确保所有 Bucket 均保持 Private（红线 1 / D4），并提供健康检查探活能力。
 核心对外导出：
     - get_minio_client: 懒加载获取同步 Minio 客户端单例
     - ensure_minio_buckets_sync / ensure_minio_buckets: 幂等创建业务私有 Bucket
     - ping_minio: 异步探活 MinIO
+    - put_object_bytes / read_object_bytes / remove_object: 有界对象读写及删除
 """
 
 import asyncio
+from io import BytesIO
 
 from loguru import logger
 from minio import Minio
@@ -87,3 +89,30 @@ async def ping_minio() -> bool:
 
     # minio 官方 SDK 为同步 urllib3 网络调用，需放进工作线程避免阻塞 FastAPI 主事件循环
     return await asyncio.to_thread(_ping)
+
+
+async def put_object_bytes(bucket: str, key: str, content: bytes, content_type: str) -> None:
+    """将已校验的字节对象写入指定私有桶，存储异常由调用方处理。"""
+    await asyncio.to_thread(
+        get_minio_client().put_object, bucket, key, BytesIO(content), len(content),
+        content_type=content_type,
+    )
+
+
+async def read_object_bytes(bucket: str, key: str, limit: int) -> bytes:
+    """最多读取 limit 字节并释放连接，支持调用方识别预览截断。"""
+    def read() -> bytes:
+        """在同一线程中获取、读取并关闭 MinIO 响应。"""
+        response = get_minio_client().get_object(bucket, key)
+        try:
+            return response.read(limit)
+        finally:
+            response.close()
+            response.release_conn()
+
+    return await asyncio.to_thread(read)
+
+
+async def remove_object(bucket: str, key: str) -> None:
+    """幂等删除指定私有桶中的对象，供上传补偿与版本资产清理。"""
+    await asyncio.to_thread(get_minio_client().remove_object, bucket, key)

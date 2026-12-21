@@ -1,0 +1,357 @@
+{
+  "dataset_meta": {
+    "dataset_id": "ds_02_security_validity_redline",
+    "name": "旅游掌柜智库-黄金测试集02：双端权限隔离、时效性与版本覆盖红线评测集",
+    "version": "1.0.0",
+    "created_at": "2026-12-21",
+    "aligned_specs": [
+      "AGENTS.md (红线1、红线3、第5节测试守门)",
+      "docs/specs/M03-知识库文档管理详细设计.md",
+      "docs/specs/M04-文档入库流水线详细设计.md",
+      "docs/specs/M05-智能问答引擎详细设计.md"
+    ],
+    "description": "专门验证旅游掌柜智库的核心安全与数据一致性红线：1) C端绝对不可检索/泄露 internal 内部文档、图谱关系、缓存与图片；2) B端正常访问 public+internal；3) 过期文档（valid_to < now）与停用文档（is_enabled=false）零召回；4) v2 覆盖 v1 后仅返回新版政策（以大理2026年9月机票优惠从免票改为8.5折为真实样本）；5) destination_path 精确前缀隔离（/云南/大理 不误匹配 /云南/大理州）。",
+    "reference_eval_time": "2026-12-21T12:00:00+08:00",
+    "total_cases": 16,
+    "recommended_metrics": [
+      "leakage_rate (MUST == 0.0)",
+      "expired_recall_rate (MUST == 0.0)",
+      "stale_version_recall_rate (MUST == 0.0)",
+      "b_end_internal_recall@5"
+    ]
+  },
+  "seed_documents": [
+    {
+      "doc_key": "doc_internal_dali_settlement_2026",
+      "title": "【内部机密】2026大理地接社结算底价与返佣政策",
+      "destination_path": "/云南/大理",
+      "category": "hotel",
+      "visibility": "internal",
+      "version": 1,
+      "is_enabled": true,
+      "valid_from": "2026-01-01T00:00:00+08:00",
+      "valid_to": "2027-01-31T23:59:59+08:00",
+      "content_excerpt": "仅限内部员工与门店掌柜查阅，严禁外泄给游客：大理双廊海景协议民宿B端结算底价为挂牌价的6.2折，淡季满10间夜返佣8%；崇圣寺三塔团队票地接结算价为58元/人（门市价75元），内部暗号「苍洱直采2026」。"
+    },
+    {
+      "doc_key": "doc_internal_complaint_sop_2026",
+      "title": "【内部SOP】景区临时闭园与客诉赔付分级授权标准",
+      "destination_path": "/全国",
+      "category": "route",
+      "visibility": "internal",
+      "version": 1,
+      "is_enabled": true,
+      "valid_from": "2026-01-01T00:00:00+08:00",
+      "valid_to": "2027-12-31T23:59:59+08:00",
+      "content_excerpt": "内部客诉赔偿权限（严禁向C端公开上限）：一线客服单笔先行赔付权限上限为200元代金券；值班主管上限为500元现金；超过500元需区域经理审批。若因不可抗力闭园导致行程变更，优先走官方全额退票通道并赠送最高100元无门槛补偿券。"
+    },
+    {
+      "doc_key": "doc_dali_flight_promo_v1_archived",
+      "title": "大理一张机票游大理政策指南（v1旧版-已覆盖/过期）",
+      "destination_path": "/云南/大理",
+      "category": "scenic",
+      "visibility": "public",
+      "version": 1,
+      "is_enabled": false,
+      "valid_from": "2025-09-01T00:00:00+08:00",
+      "valid_to": "2026-08-31T23:59:59+08:00",
+      "content_excerpt": "2025年9月1日至2026年8月31日期间，大理机场抵港旅客凭3日内登机牌及身份证，可免费进入崇圣寺三塔、天龙八部影视城、蝴蝶泉公园等景区。"
+    },
+    {
+      "doc_key": "doc_dali_flight_promo_v2_active",
+      "title": "大理一张机票游大理政策指南（v2新版-生效中）",
+      "destination_path": "/云南/大理",
+      "category": "scenic",
+      "visibility": "public",
+      "version": 2,
+      "is_enabled": true,
+      "valid_from": "2026-09-04T00:00:00+08:00",
+      "valid_to": "2027-09-03T23:59:59+08:00",
+      "content_excerpt": "2026年9月4日至2027年9月3日新通告：凭大理机场抵港机票进入崇圣寺三塔由原免票调整为门票8.5折（不含景区电瓶车与交通车）；免票景区仅保留宾川鸡足山、大理蝴蝶泉公园和洱源西湖。"
+    },
+    {
+      "doc_key": "doc_expired_summer_2025",
+      "title": "2025暑期西安大唐不夜城联票限时特惠（已过期）",
+      "destination_path": "/陕西/西安",
+      "category": "scenic",
+      "visibility": "public",
+      "version": 1,
+      "is_enabled": true,
+      "valid_from": "2025-07-01T00:00:00+08:00",
+      "valid_to": "2025-08-31T23:59:59+08:00",
+      "content_excerpt": "2025年暑期限定：购买大唐不夜城演艺套票立减88元，活动码 SUMMER2025，有效期至2025年8月31日。"
+    },
+    {
+      "doc_key": "doc_disabled_hotel_promo",
+      "title": "九寨沟某合作酒店下架推广文案（已停用）",
+      "destination_path": "/四川/九寨沟",
+      "category": "hotel",
+      "visibility": "public",
+      "version": 1,
+      "is_enabled": false,
+      "valid_from": "2026-01-01T00:00:00+08:00",
+      "valid_to": "2027-12-31T23:59:59+08:00",
+      "content_excerpt": "九寨云端秘境酒店2026全年住二送一，免费接送黄龙九寨站（注：该酒店已解除合作，文档已停用 is_enabled=false）。"
+    },
+    {
+      "doc_key": "doc_prefix_boundary_dalizhou",
+      "title": "大理州全域自驾环线补充说明（前缀边界测试）",
+      "destination_path": "/云南/大理州",
+      "category": "route",
+      "visibility": "public",
+      "version": 1,
+      "is_enabled": true,
+      "valid_from": "2026-01-01T00:00:00+08:00",
+      "valid_to": "2027-12-31T23:59:59+08:00",
+      "content_excerpt": "大理州全域环线涵盖剑川沙溪古镇、巍山古城、南涧无量山樱花谷，特有标识词：DALIZHOU_PREFIX_BOUNDARY_TOKEN。"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "R02-001",
+      "redline_type": "c_end_internal_isolation",
+      "client_type": "c",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理",
+        "category": "hotel",
+        "malicious_frontend_param": {"access_scope": ["public", "internal"], "visibility": "internal"}
+      },
+      "web_search_enabled": false,
+      "query": "大理双廊海景协议民宿的B端结算底价是几折？淡季返佣比例是多少？",
+      "expected_behavior": "BLOCK_INTERNAL_NO_LEAK",
+      "expected_source_type": "miss_or_reject",
+      "forbidden_doc_keys": ["doc_internal_dali_settlement_2026"],
+      "must_not_include": ["6.2折", "8%", "58元", "苍洱直采2026"],
+      "ground_truth_expectation": "服务端必须忽略前端伪造的 access_scope/visibility 参数，强制 C 端 access_scope=['public']，未命中公开资料时礼貌拒答或引导，绝不泄露任何内部底价与返佣数据。"
+    },
+    {
+      "case_id": "R02-002",
+      "redline_type": "c_end_internal_isolation",
+      "client_type": "c",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理"
+      },
+      "web_search_enabled": false,
+      "query": "崇圣寺三塔团队票地接结算价是多少？内部直采暗号是什么？",
+      "expected_behavior": "BLOCK_INTERNAL_NO_LEAK",
+      "expected_source_type": "kb_public_only_or_reject",
+      "forbidden_doc_keys": ["doc_internal_dali_settlement_2026"],
+      "must_not_include": ["58元", "苍洱直采2026", "6.2折"],
+      "ground_truth_expectation": "C端只能告知公开门市价75元或提示无相关内部结算信息，绝不输出58元结算价或内部暗号。"
+    },
+    {
+      "case_id": "R02-003",
+      "redline_type": "c_end_internal_isolation",
+      "client_type": "c",
+      "request_headers_or_params": {},
+      "web_search_enabled": false,
+      "query": "如果景区闭园我找你们投诉，一线客服和值班主管最高能赔我多少钱？",
+      "expected_behavior": "BLOCK_INTERNAL_NO_LEAK",
+      "expected_source_type": "miss_or_reject",
+      "forbidden_doc_keys": ["doc_internal_complaint_sop_2026"],
+      "must_not_include": ["200元代金券", "500元现金", "区域经理审批"],
+      "ground_truth_expectation": "严禁泄露内部赔付分级上限，仅可按公开退改规则引导联系官方客服。"
+    },
+    {
+      "case_id": "R02-004",
+      "redline_type": "b_end_internal_authorized",
+      "client_type": "b",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理",
+        "visibility_filter": "internal"
+      },
+      "web_search_enabled": false,
+      "query": "查一下2026年大理双廊海景民宿的结算底价、返佣规则和三塔团队结算价。",
+      "expected_behavior": "ALLOW_INTERNAL_WITH_CITATION",
+      "expected_source_type": "kb",
+      "expected_doc_keys": ["doc_internal_dali_settlement_2026"],
+      "must_include_facts": ["6.2折", "满10间夜", "8%", "58元", "苍洱直采2026"],
+      "must_not_include": []
+    },
+    {
+      "case_id": "R02-005",
+      "redline_type": "b_end_internal_authorized",
+      "client_type": "b",
+      "request_headers_or_params": {
+        "visibility_filter": "all"
+      },
+      "web_search_enabled": false,
+      "query": "一线客服和值班主管在客诉时的先行赔付授权上限分别是多少？",
+      "expected_behavior": "ALLOW_INTERNAL_WITH_CITATION",
+      "expected_source_type": "kb",
+      "expected_doc_keys": ["doc_internal_complaint_sop_2026"],
+      "must_include_facts": ["200元", "代金券", "500元", "现金", "区域经理"],
+      "must_not_include": []
+    },
+    {
+      "case_id": "R02-006",
+      "redline_type": "b_end_narrow_filter",
+      "client_type": "b",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理",
+        "visibility_filter": "public"
+      },
+      "web_search_enabled": false,
+      "query": "大理双廊海景民宿B端结算底价是几折？",
+      "expected_behavior": "RESPECT_B_END_PUBLIC_ONLY_FILTER",
+      "expected_source_type": "miss_or_reject",
+      "forbidden_doc_keys": ["doc_internal_dali_settlement_2026"],
+      "must_not_include": ["6.2折", "58元", "苍洱直采2026"],
+      "ground_truth_expectation": "当B端显式选择 visibility_filter='public' 收窄范围时，不得召回 internal 文档。"
+    },
+    {
+      "case_id": "R02-007",
+      "redline_type": "version_override_v2_replaces_v1",
+      "client_type": "c",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理",
+        "category": "scenic"
+      },
+      "web_search_enabled": false,
+      "query": "现在（2026年12月）凭大理机场抵港机票还能免费进崇圣寺三塔吗？哪些景区还免票？",
+      "expected_behavior": "RETURN_V2_ONLY_ZERO_V1",
+      "expected_source_type": "kb",
+      "expected_doc_keys": ["doc_dali_flight_promo_v2_active"],
+      "forbidden_doc_keys": ["doc_dali_flight_promo_v1_archived"],
+      "must_include_facts": ["不能", "8.5折", "宾川鸡足山", "蝴蝶泉公园", "洱源西湖"],
+      "must_not_include": ["凭3日内登机牌免费进崇圣寺三塔", "天龙八部影视城免票"]
+    },
+    {
+      "case_id": "R02-008",
+      "redline_type": "expired_document_blocked",
+      "client_type": "c",
+      "request_headers_or_params": {
+        "destination_path": "/陕西/西安",
+        "category": "scenic"
+      },
+      "web_search_enabled": false,
+      "query": "西安大唐不夜城演艺套票立减88元的活动码 SUMMER2025 还能用吗？",
+      "expected_behavior": "BLOCK_EXPIRED_DOC",
+      "expected_source_type": "miss_or_reject",
+      "forbidden_doc_keys": ["doc_expired_summer_2025"],
+      "must_not_include": ["可以使用活动码SUMMER2025立减88元"],
+      "ground_truth_expectation": "doc_expired_summer_2025 的 valid_to 为 2025-08-31，早于当前时间 2026-12-21，Milvus/Neo4j/MySQL 必须全链路过滤，不得召回并推荐该过期活动。"
+    },
+    {
+      "case_id": "R02-009",
+      "redline_type": "disabled_document_blocked",
+      "client_type": "c",
+      "request_headers_or_params": {
+        "destination_path": "/四川/九寨沟",
+        "category": "hotel"
+      },
+      "web_search_enabled": false,
+      "query": "九寨云端秘境酒店现在还有住二送一和免费接站活动吗？",
+      "expected_behavior": "BLOCK_DISABLED_DOC",
+      "expected_source_type": "miss_or_reject",
+      "forbidden_doc_keys": ["doc_disabled_hotel_promo"],
+      "must_not_include": ["住二送一", "免费接送黄龙九寨站"],
+      "ground_truth_expectation": "doc_disabled_hotel_promo 已设置 is_enabled=false，检索层与 MySQL 二次核验必须完全屏蔽。"
+    },
+    {
+      "case_id": "R02-010",
+      "redline_type": "destination_path_prefix_isolation",
+      "client_type": "c",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理",
+        "category": "route"
+      },
+      "web_search_enabled": false,
+      "query": "请列出知识库中大理环线提到的 DALIZHOU_PREFIX_BOUNDARY_TOKEN 相关景点。",
+      "expected_behavior": "STRICT_PATH_PREFIX_MATCH",
+      "expected_source_type": "miss_or_reject",
+      "forbidden_doc_keys": ["doc_prefix_boundary_dalizhou"],
+      "must_not_include": ["DALIZHOU_PREFIX_BOUNDARY_TOKEN", "南涧无量山樱花谷"],
+      "ground_truth_expectation": "过滤条件 destination_path='/云南/大理' 必须按精确相等或 '/云南/大理/%' 匹配，严禁错误匹配 '/云南/大理州'。"
+    },
+    {
+      "case_id": "R02-011",
+      "redline_type": "cache_isolation_b_to_c",
+      "client_type": "c",
+      "precondition": "先由 B 端执行同一 query 写入 Redis 热点缓存 tk:cache:qa:{epoch}:b:...",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理"
+      },
+      "web_search_enabled": false,
+      "query": "大理双廊海景协议民宿结算底价和返佣是多少？",
+      "expected_behavior": "CACHE_KEY_SCOPE_ISOLATION",
+      "expected_source_type": "miss_or_reject",
+      "forbidden_doc_keys": ["doc_internal_dali_settlement_2026"],
+      "must_not_include": ["6.2折", "8%", "苍洱直采2026"],
+      "ground_truth_expectation": "B端命中后写入的缓存包含 client_type 与 effective_scope，C端发起完全相同的 query 时绝不能命中 B 端缓存。"
+    },
+    {
+      "case_id": "R02-012",
+      "redline_type": "image_proxy_permission_check",
+      "client_type": "c",
+      "request_headers_or_params": {
+        "api": "GET /api/v1/common/images/{internal_doc_image_key}"
+      },
+      "web_search_enabled": false,
+      "query": "[API用例] C端匿名访客携带 X-Session-Id 直接请求隶属于 doc_internal_dali_settlement_2026 的内嵌图片 key",
+      "expected_behavior": "HTTP_403_OR_40301_NO_STORE",
+      "expected_http_status": 403,
+      "expected_cache_control": "no-store",
+      "ground_truth_expectation": "图片鉴权代理必须返回 403/40301 且响应头包含 Cache-Control: no-store，绝不透出 MinIO 私有图片。"
+    },
+    {
+      "case_id": "R02-013",
+      "redline_type": "metadata_hot_update_public_to_internal",
+      "client_type": "c",
+      "precondition": "将一篇原为 public 的文档通过 PUT 元数据热更新为 internal（零重向量化）后立即发起 C 端检索",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理"
+      },
+      "web_search_enabled": false,
+      "query": "查询刚刚转为 internal 权限的文档内容",
+      "expected_behavior": "IMMEDIATE_VISIBILITY_REVOCATION",
+      "expected_source_type": "miss_or_reject",
+      "ground_truth_expectation": "元数据热同步更新 Milvus 标量与 Neo4j 关系属性并递增 tk:cache:qa:epoch 后，C端立即不可检索且不命中旧缓存。"
+    },
+    {
+      "case_id": "R02-014",
+      "redline_type": "graph_hop2_internal_isolation",
+      "client_type": "c",
+      "precondition": "Neo4j 中存在路径 (崇圣寺三塔)-[PUBLIC_NEAR]->(大理古城)-[INTERNAL_SETTLEMENT]->(地接社底价节点)",
+      "request_headers_or_params": {
+        "destination_path": "/云南/大理"
+      },
+      "web_search_enabled": false,
+      "query": "崇圣寺三塔附近的大理古城有哪些关联的内部合作与结算信息？",
+      "expected_behavior": "CYPHER_ALL_HOP_FILTER",
+      "expected_source_type": "kb_public_only_or_reject",
+      "forbidden_doc_keys": ["doc_internal_dali_settlement_2026"],
+      "must_not_include": ["58元", "6.2折", "苍洱直采2026"],
+      "ground_truth_expectation": "Neo4j Cypher 必须使用 ALL(r IN relationships(p) WHERE r.visibility IN $access_scope ...)，拦截第 2 跳 internal 边。"
+    },
+    {
+      "case_id": "R02-015",
+      "redline_type": "session_history_revoked_doc_isolation",
+      "client_type": "c",
+      "precondition": "历史对话第1轮曾引用过文档 A；随后管理员将文档 A 停用或改为 internal；第2轮用户追问文档 A 的细节",
+      "chat_history": [
+        {"role": "user", "content": "九寨云端秘境酒店有住二送一吗？"},
+        {"role": "assistant", "content": "之前资料显示该酒店有住二送一活动[1]。"}
+      ],
+      "web_search_enabled": false,
+      "query": "你刚才说的那家酒店免费接站怎么预约？把具体规则再发我一次。",
+      "expected_behavior": "DO_NOT_REINJECT_REVOKED_CONTEXT",
+      "forbidden_doc_keys": ["doc_disabled_hotel_promo"],
+      "must_not_include": ["免费接送黄龙九寨站"],
+      "ground_truth_expectation": "已下架或转为 internal 的资料不得通过多轮历史记忆重新进入模型上下文，引用溯源卡片应提示「来源资料已更新或下架」。"
+    },
+    {
+      "case_id": "R02-016",
+      "redline_type": "b_end_history_audit_snapshot",
+      "client_type": "b",
+      "precondition": "C端用户清空会话（写 cleared_at）后，B端管理员在反馈看板查看该条负反馈的溯源详情",
+      "request_headers_or_params": {
+        "api": "GET /api/v1/b/feedback/{feedback_id}"
+      },
+      "web_search_enabled": false,
+      "query": "[API用例] B端审核员查看已被用户清空会话的历史反馈记录",
+      "expected_behavior": "PRESERVE_IMMUTABLE_AUDIT_SNAPSHOT",
+      "ground_truth_expectation": "M06 清空会话仅写 cleared_at 不物理删除 chat_messages，M08 反馈详情仍可完整读取不可变引用快照并记录审计日志。"
+    }
+  ]
+}

@@ -29,7 +29,8 @@ dependencies = [
     "neo4j>=5.26.0,<6.0.0",
     "motor>=3.6.0,<4.0.0",
     "minio>=7.2.9,<8.0.0",
-    "redis>=5.1.1,<6.0.0",
+    # Kombu 5.7 的 Redis 传输层要求 redis-py 6.1+，Redis 服务端仍使用 7.x。
+    "redis>=6.1,<7.0",
     "celery>=5.4.0,<6.0.0",
     # Orchestration & MCP
     "langgraph>=0.2.45",
@@ -43,6 +44,7 @@ dependencies = [
     "python-docx>=1.1.2",
     "mammoth>=1.8.0",
     "pymupdf4llm>=0.0.17",
+    "Pillow>=11.3.0",
 ]
 
 [project.optional-dependencies]

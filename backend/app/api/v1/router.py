@@ -10,10 +10,10 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import b_auth, b_dict, b_users, c_dict, common_images
+from app.api.v1 import b_auth, b_dict, b_docs, b_users, c_dict, common_images
 
 # 严格锁定 /api/v1 前缀（红线 4），后续各业务模块仅在此聚合挂载，禁止绕过根路由私自注册
 api_v1_router = APIRouter(prefix="/api/v1")
 
-for router in (b_auth.router, b_users.router, b_dict.router, c_dict.router, common_images.router):
+for router in (b_auth.router, b_users.router, b_dict.router, b_docs.router, c_dict.router, common_images.router):
     api_v1_router.include_router(router)
