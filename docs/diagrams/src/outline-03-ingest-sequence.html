@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>文档入库数据流 · Sequence</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #f5f5f5;
+      --color-ink:    #2d3142;
+      --color-muted:  #4f5d75;
+      --color-soft:   #5a6580;
+      --color-accent: #bf4520;
+      --color-link:   #2e5aa8;
+      --font-sans:    'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif SC', 'Microsoft YaHei', serif;
+      --font-mono:    'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      margin: 0;
+      padding: 24px;
+    }
+
+    .frame {
+      width: 1552px;
+      margin: 0 auto;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      color: var(--color-ink);
+      margin-bottom: 16px;
+    }
+
+    .diagram-container {
+      width: 1552px;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 1552px;
+      height: 1088px;
+      min-width: 1552px;
+      display: block;
+    }
+
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; width: 100%; height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">SEQUENCE · 概要设计总纲 §7.1 · 旅游掌柜智库 RAG</p>
+    <h1>文档入库数据流（统一转 MD · 双路索引 · 版本切换）</h1>
+
+    <div class="diagram-container">
+      <svg width="1552" height="1088" viewBox="0 0 1552 1088" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="outline-03-ingest-sequence-title outline-03-ingest-sequence-desc">
+        <title id="outline-03-ingest-sequence-title">文档入库数据流</title>
+        <desc id="outline-03-ingest-sequence-desc">展示 B 端掌柜上传文档经 FastAPI 落盘 MinIO 与 MySQL 并投递 Redis/Celery 队列，由 Worker 异步完成转标准 Markdown、图片抽取、分块、BGE-M3 向量化写入 Milvus、LLM 实体关系抽取写入 Neo4j、切换生效版本并清理旧版本的完整时序。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+          <marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polyline points="0 0, 8 3, 0 6" fill="none" stroke="#4f5d75" stroke-width="1.2"/>
+          </marker>
+        </defs>
+
+        <!-- Clean paper ground -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ===============================================================
+             LIFELINES — 10 participants, stride 152px
+             B(92) API(244) MY(396) MI(548) Q(700) W(852) EM(1004) LLM(1156) MV(1308) N4(1460)
+             =============================================================== -->
+        <line x1="92"   y1="84" x2="92"   y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="244"  y1="84" x2="244"  y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="396"  y1="84" x2="396"  y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="548"  y1="84" x2="548"  y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="700"  y1="84" x2="700"  y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="852"  y1="84" x2="852"  y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="1004" y1="84" x2="1004" y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="1156" y1="84" x2="1156" y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="1308" y1="84" x2="1308" y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="1460" y1="84" x2="1460" y2="984" stroke="rgba(45,49,66,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+
+        <!-- Subtle phase divider between Sync Upload and Async Worker -->
+        <line x1="24" y1="376" x2="1528" y2="376" stroke="rgba(45,49,66,0.16)" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="24" y="366" width="296" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="32" y="380" fill="#5a6580" font-size="11" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">异步入库流水线（单 doc_id 加 Redis 分布式锁）</text>
+
+        <!-- ===============================================================
+             ACTIVATION BARS
+             =============================================================== -->
+        <!-- API sync upload phase -->
+        <rect x="240" y="132" width="8" height="212" fill="rgba(191,69,32,0.10)" stroke="#bf4520" stroke-width="0.8"/>
+        <!-- Worker async ingestion phase -->
+        <rect x="848" y="424" width="8" height="532" fill="rgba(191,69,32,0.10)" stroke="#bf4520" stroke-width="0.8"/>
+        <!-- Storage & model short activations -->
+        <rect x="544" y="180" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="392" y="232" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="696" y="284" width="8" height="144" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="544" y="528" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="392" y="580" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="1000" y="688" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="1304" y="740" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="1152" y="792" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="1456" y="844" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="392" y="896" width="8" height="16" fill="rgba(191,69,32,0.10)" stroke="#bf4520" stroke-width="0.8"/>
+        <rect x="696" y="948" width="8" height="16" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+
+        <!-- ===============================================================
+             PHASE 1: SYNC UPLOAD & TASK ENQUEUE (M1 - M5)
+             =============================================================== -->
+        <!-- M1: B -> API -->
+        <line x1="96" y1="132" x2="240" y2="132" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="96" y="104" width="300" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="104" y="118" fill="#2e5aa8" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">上传文件 + 元数据（目的地/品类/可见性/有效期）</text>
+
+        <!-- M2: API -> MI -->
+        <line x1="248" y1="184" x2="544" y2="184" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="276" y="156" width="240" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="396" y="170" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">存原文件 kb-raw-docs/{doc_id}/v{n}/</text>
+
+        <!-- M3: API -> MY -->
+        <line x1="248" y1="236" x2="392" y2="236" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="252" y="208" width="348" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="260" y="222" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">写 kb_document / kb_document_version (pending)</text>
+
+        <!-- M4: API -> Q (async open arrow) -->
+        <line x1="248" y1="288" x2="696" y2="288" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+        <rect x="404" y="260" width="136" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="472" y="274" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">投递 ingest 任务</text>
+
+        <!-- M5: API -> B (headline coral #1: sync accepted) -->
+        <line x1="240" y1="340" x2="96" y2="340" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+        <rect x="76" y="312" width="160" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="156" y="326" fill="#bf4520" font-size="11.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">返回 doc_id（异步处理中）</text>
+
+        <!-- ===============================================================
+             PHASE 2: ASYNC WORKER PIPELINE (M6 - M16)
+             =============================================================== -->
+        <!-- M6: Q -> W -->
+        <line x1="704" y1="424" x2="848" y2="424" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="720" y="396" width="112" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="776" y="410" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">消费 ingest 任务</text>
+
+        <!-- M7: W -> W (self-loop: rounded orthogonal) -->
+        <path d="M 856 456 L 886 456 A 6 6 0 0 1 892 462 L 892 474 A 6 6 0 0 1 886 480 L 856 480"
+              fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="900" y="458" width="248" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="908" y="472" fill="#2d3142" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">统一转标准 Markdown，抽取内嵌图片</text>
+
+        <!-- M8: W -> MI -->
+        <line x1="848" y1="532" x2="552" y2="532" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="528" y="504" width="316" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="686" y="518" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">存图片 kb-images/ 与 content.md 至 kb-parsed-md/</text>
+
+        <!-- M9: W -> MY -->
+        <line x1="848" y1="584" x2="400" y2="584" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="504" y="556" width="240" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="624" y="570" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">写 kb_document_image（继承可见性）</text>
+
+        <!-- M10: W -> W (self-loop: rounded orthogonal) -->
+        <path d="M 856 616 L 886 616 A 6 6 0 0 1 892 622 L 892 634 A 6 6 0 0 1 886 640 L 856 640"
+              fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="900" y="618" width="288" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="908" y="632" fill="#2d3142" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">按标题树分块（表格不截断，绑定 image_keys）</text>
+
+        <!-- M11: W -> EM -->
+        <line x1="856" y1="692" x2="1000" y2="692" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="864" y="664" width="184" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="872" y="678" fill="#2e5aa8" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">批量编码（dense + sparse）</text>
+
+        <!-- M12: W -> MV -->
+        <line x1="856" y1="744" x2="1304" y2="744" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="884" y="716" width="392" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="1080" y="730" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">写入切片 + 标量（visibility/category/destination/有效期/version）</text>
+
+        <!-- M13: W -> LLM -->
+        <line x1="856" y1="796" x2="1152" y2="796" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="892" y="768" width="224" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="1004" y="782" fill="#2e5aa8" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">抽取实体与关系（JSON Schema）</text>
+
+        <!-- M14: W -> N4 -->
+        <line x1="856" y1="848" x2="1456" y2="848" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="936" y="820" width="440" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="1156" y="834" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MERGE 实体，CREATE 关系（带 doc_id/version/visibility/有效期）</text>
+
+        <!-- M15: W -> MY (headline coral #2: version atomic switch) -->
+        <line x1="848" y1="900" x2="400" y2="900" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+        <rect x="488" y="872" width="272" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="624" y="886" fill="#bf4520" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">切换 current_version，parse_status=ready</text>
+
+        <!-- M16: W -> Q (async open arrow) -->
+        <line x1="848" y1="952" x2="704" y2="952" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+        <rect x="576" y="924" width="268" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="710" y="938" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">投递旧版本清理任务（Milvus/Neo4j/MinIO）</text>
+
+        <!-- ===============================================================
+             ACTOR BOXES (10 participants) — drawn after arrows
+             =============================================================== -->
+        <!-- 1. B: B 端掌柜 (input) -->
+        <rect x="24" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="24" y="24" width="136" height="60" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="32" y="30" width="36" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="50" y="39" fill="#5a6580" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">USER</text>
+        <text x="92" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">B 端掌柜</text>
+        <text x="92" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Admin Web</text>
+
+        <!-- 2. API: FastAPI (focal #1) -->
+        <rect x="176" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="176" y="24" width="136" height="60" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="184" y="30" width="28" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="198" y="39" fill="#bf4520" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="244" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">FastAPI</text>
+        <text x="244" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Upload API</text>
+
+        <!-- 3. MY: MySQL (store) -->
+        <rect x="328" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="328" y="24" width="136" height="60" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="336" y="30" width="32" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="352" y="39" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">RDB</text>
+        <text x="396" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MySQL</text>
+        <text x="396" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Meta · Ver</text>
+
+        <!-- 4. MI: MinIO (store) -->
+        <rect x="480" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="480" y="24" width="136" height="60" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="488" y="30" width="32" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="504" y="39" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">OBJ</text>
+        <text x="548" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MinIO</text>
+        <text x="548" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Raw · MD · Img</text>
+
+        <!-- 5. Q: Redis/Celery (queue/external) -->
+        <rect x="632" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="632" y="24" width="136" height="60" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.35)" stroke-width="1"/>
+        <rect x="640" y="30" width="40" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="660" y="39" fill="#5a6580" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">QUEUE</text>
+        <text x="700" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Redis/Celery</text>
+        <text x="700" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Broker · Lock</text>
+
+        <!-- 6. W: Worker (focal #2) -->
+        <rect x="784" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="784" y="24" width="136" height="60" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="792" y="30" width="44" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="814" y="39" fill="#bf4520" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">WORKER</text>
+        <text x="852" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Worker</text>
+        <text x="852" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Ingest Pipeline</text>
+
+        <!-- 7. EM: BGE-M3 (backend) -->
+        <rect x="936" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="936" y="24" width="136" height="60" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="944" y="30" width="40" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="964" y="39" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">EMBED</text>
+        <text x="1004" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">BGE-M3</text>
+        <text x="1004" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Dense + Sparse</text>
+
+        <!-- 8. LLM: LLM (backend) -->
+        <rect x="1088" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="1088" y="24" width="136" height="60" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="1096" y="30" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="1112" y="39" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+        <text x="1156" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">LLM</text>
+        <text x="1156" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">KG Extractor</text>
+
+        <!-- 9. MV: Milvus (store) -->
+        <rect x="1240" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="1240" y="24" width="136" height="60" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="1248" y="30" width="32" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="1264" y="39" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">VEC</text>
+        <text x="1308" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Milvus</text>
+        <text x="1308" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Chunks + Meta</text>
+
+        <!-- 10. N4: Neo4j (store) -->
+        <rect x="1392" y="24" width="136" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="1392" y="24" width="136" height="60" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="1400" y="30" width="40" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+        <text x="1420" y="39" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.08em">GRAPH</text>
+        <text x="1460" y="56" fill="#2d3142" font-size="12.5" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Neo4j</text>
+        <text x="1460" y="72" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">Travel KG</text>
+
+        <!-- ===============================================================
+             LEGEND — horizontal strip at the bottom
+             =============================================================== -->
+        <line x1="24" y1="1008" x2="1528" y2="1008" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <text x="24" y="1028" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" letter-spacing="0.16em">LEGEND</text>
+
+        <rect x="24" y="1044" width="16" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="48" y="1054" fill="#4f5d75" font-size="11.5" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">核心编排节点 (API / Worker)</text>
+
+        <rect x="240" y="1044" width="16" height="12" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="264" y="1054" fill="#4f5d75" font-size="11.5" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">存储层</text>
+
+        <rect x="336" y="1044" width="16" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="360" y="1054" fill="#4f5d75" font-size="11.5" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">模型服务</text>
+
+        <line x1="448" y1="1050" x2="484" y2="1050" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+        <text x="492" y="1054" fill="#4f5d75" font-size="11.5" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">关键状态切换（受理 / 版本生效）</text>
+
+        <line x1="712" y1="1050" x2="748" y2="1050" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="756" y="1054" fill="#4f5d75" font-size="11.5" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">上传 / 模型调用</text>
+
+        <line x1="888" y1="1050" x2="924" y2="1050" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="932" y="1054" fill="#4f5d75" font-size="11.5" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">同步落盘 / 内部步骤</text>
+
+        <line x1="1084" y1="1050" x2="1120" y2="1050" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+        <text x="1128" y="1054" fill="#4f5d75" font-size="11.5" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">异步投递队列</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

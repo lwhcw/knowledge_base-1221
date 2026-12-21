@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>问答数据流（LangGraph 状态图）· 旅游掌柜智库</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #f5f5f5;
+      --color-ink:    #2d3142;
+      --color-muted:  #4f5d75;
+      --color-soft:   #6b7280;
+      --color-accent: #bf4520;
+      --font-sans:    'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif SC', 'Microsoft YaHei', serif;
+      --font-mono:    'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      margin: 0;
+      padding: 24px;
+    }
+
+    .frame {
+      width: 1320px;
+      margin: 0 auto;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      color: var(--color-ink);
+      margin-bottom: 16px;
+    }
+
+    .diagram-container {
+      width: 1320px;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 1320px;
+      min-width: 1320px;
+      height: 1000px;
+      display: block;
+    }
+
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; width: 100%; height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">State Machine · LangGraph 编排状态图</p>
+    <h1>问答数据流（LangGraph 状态图）</h1>
+
+    <div class="diagram-container">
+      <svg width="1320" height="1000" viewBox="0 0 1320 1000" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="outline-04-qa-langgraph-title outline-04-qa-langgraph-desc">
+        <title id="outline-04-qa-langgraph-title">问答数据流（LangGraph 状态图）</title>
+        <desc id="outline-04-qa-langgraph-desc">展示旅游掌柜智库基于 LangGraph 的问答状态流转：从载入会话记忆与意图路由出发，分流至闲聊、知识库混合检索与置信门控、MCP 联网兜底或拒答引导，最后经答案自校验与重生成降级，完成 MongoDB 持久化与 SSE 流式结束。</desc>
+
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+
+        <!-- Clean paper background -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- Subtle track guide zones (drawn first) -->
+        <rect x="36" y="156" width="248" height="128" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8" stroke-dasharray="4,4"/>
+        <rect x="48" y="148" width="96" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="96" y="160" fill="#6b7280" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">闲聊快捷通道</text>
+
+        <rect x="524" y="156" width="264" height="476" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8" stroke-dasharray="4,4"/>
+        <rect x="536" y="148" width="128" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="600" y="160" fill="#6b7280" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">知识库检索主路径</text>
+
+        <rect x="812" y="388" width="472" height="356" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="0.8" stroke-dasharray="4,4"/>
+        <rect x="1144" y="380" width="124" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="1206" y="392" fill="#6b7280" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">联网兜底与拒答</text>
+
+        <!-- ==================== TRANSITIONS (drawn before states) ==================== -->
+        <!-- [*] -> LoadMemory -->
+        <line x1="174" y1="68" x2="296" y2="68" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- LoadMemory -> RouteIntent -->
+        <line x1="488" y1="68" x2="560" y2="68" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- RouteIntent -> ChitChat (left branch) -->
+        <path d="M 608,100 V 124 Q 608,132 600,132 H 168 Q 160,132 160,140 V 188" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- RouteIntent -> Rewrite (center main path, accent) -->
+        <line x1="656" y1="100" x2="656" y2="188" stroke="#bf4520" stroke-width="1.3" marker-end="url(#arrow-accent)"/>
+
+        <!-- RouteIntent -> RealtimeCheck (right branch, link-blue) -->
+        <path d="M 752,68 H 1004 Q 1012,68 1012,76 V 412" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- Rewrite -> HybridRetrieve -->
+        <line x1="656" y1="252" x2="656" y2="300" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- HybridRetrieve -> FuseRerank -->
+        <line x1="656" y1="364" x2="656" y2="412" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- FuseRerank -> GenerateKB (score >= threshold, accent) -->
+        <line x1="656" y1="476" x2="656" y2="548" stroke="#bf4520" stroke-width="1.3" marker-end="url(#arrow-accent)"/>
+
+        <!-- FuseRerank -> RealtimeCheck (score < threshold, link-blue) -->
+        <line x1="752" y1="444" x2="916" y2="444" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- RealtimeCheck -> WebSearch (联网开关=开, link-blue) -->
+        <path d="M 964,476 V 504 Q 964,512 956,512 H 928 Q 920,512 920,520 V 548" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- RealtimeCheck -> RefuseGuide (联网开关=关) -->
+        <path d="M 1060,476 V 504 Q 1060,512 1068,512 H 1168 Q 1176,512 1176,520 V 548" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- WebSearch -> GenerateWeb (有结果, link-blue) -->
+        <line x1="920" y1="612" x2="920" y2="664" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- WebSearch -> RefuseGuide (无结果/失败) -->
+        <line x1="1008" y1="580" x2="1088" y2="580" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- GenerateKB -> SelfCheck (accent) -->
+        <line x1="656" y1="612" x2="656" y2="664" stroke="#bf4520" stroke-width="1.3" marker-end="url(#arrow-accent)"/>
+
+        <!-- GenerateWeb -> SelfCheck (link-blue) -->
+        <line x1="832" y1="696" x2="752" y2="696" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- SelfCheck -> Persist (通过, accent) -->
+        <line x1="656" y1="728" x2="656" y2="788" stroke="#bf4520" stroke-width="1.3" marker-end="url(#arrow-accent)"/>
+
+        <!-- SelfCheck -> Regenerate (不通过，最多重试 1 次) -->
+        <line x1="560" y1="696" x2="424" y2="696" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- Regenerate -> Persist (仍不通过则降级为保守回答) -->
+        <path d="M 328,728 V 796 Q 328,804 336,804 H 560" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- ChitChat -> Persist (left margin, enters Persist left lower port y=832) -->
+        <path d="M 160,252 V 824 Q 160,832 168,832 H 560" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- RefuseGuide -> Persist (right margin, enters Persist right port y=820) -->
+        <path d="M 1176,612 V 812 Q 1176,820 1168,820 H 752" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Persist -> [*] -->
+        <line x1="656" y1="852" x2="656" y2="896" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- ==================== TRANSITION LABELS (opaque mask + 6-10px gap) ==================== -->
+        <!-- [*] -> LoadMemory -->
+        <rect x="180" y="44" width="112" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="236" y="56" fill="#4f5d75" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">载入最近 N 轮会话</text>
+
+        <!-- RouteIntent -> ChitChat -->
+        <rect x="332" y="110" width="60" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="362" y="120" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">chitchat</text>
+
+        <!-- RouteIntent -> Rewrite -->
+        <rect x="664" y="126" width="64" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="696" y="136" fill="#bf4520" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">travel_qa</text>
+
+        <!-- RouteIntent -> RealtimeCheck -->
+        <rect x="852" y="46" width="60" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="882" y="56" fill="#2e5aa8" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">realtime</text>
+
+        <!-- Rewrite -> HybridRetrieve -->
+        <rect x="664" y="268" width="176" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="752" y="280" fill="#4f5d75" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">改写查询 + 提取目的地/品类/实体</text>
+
+        <!-- HybridRetrieve -> FuseRerank -->
+        <rect x="664" y="380" width="176" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="752" y="392" fill="#4f5d75" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Milvus Top20 ∥ Neo4j 1~2 跳子图</text>
+
+        <!-- FuseRerank -> GenerateKB -->
+        <rect x="664" y="502" width="76" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="702" y="514" fill="#bf4520" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">score ≥ 阈值</text>
+
+        <!-- FuseRerank -> RealtimeCheck -->
+        <rect x="796" y="420" width="76" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="834" y="432" fill="#2e5aa8" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">score &lt; 阈值</text>
+
+        <!-- RealtimeCheck -> WebSearch -->
+        <rect x="816" y="488" width="116" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="874" y="500" fill="#2e5aa8" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">联网开关=开（默认）</text>
+
+        <!-- RealtimeCheck -> RefuseGuide -->
+        <rect x="1096" y="488" width="76" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="1134" y="500" fill="#4f5d75" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">联网开关=关</text>
+
+        <!-- WebSearch -> GenerateWeb -->
+        <rect x="928" y="630" width="44" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="950" y="642" fill="#2e5aa8" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">有结果</text>
+
+        <!-- WebSearch -> RefuseGuide -->
+        <rect x="1014" y="556" width="68" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="1048" y="568" fill="#4f5d75" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">无结果/失败</text>
+
+        <!-- SelfCheck -> Persist -->
+        <rect x="664" y="748" width="36" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="682" y="760" fill="#bf4520" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">通过</text>
+
+        <!-- SelfCheck -> Regenerate -->
+        <rect x="436" y="672" width="112" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="492" y="684" fill="#4f5d75" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">不通过（重试 ≤ 1）</text>
+
+        <!-- Regenerate -> Persist -->
+        <rect x="364" y="780" width="152" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="440" y="792" fill="#4f5d75" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">仍不通过则降级保守回答</text>
+
+        <!-- Persist -> [*] -->
+        <rect x="668" y="866" width="212" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="774" y="878" fill="#4f5d75" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">写 MongoDB 消息 + 引用快照，SSE 结束</text>
+
+        <!-- ==================== STATES (drawn after transitions) ==================== -->
+
+        <!-- Start dot -->
+        <circle cx="168" cy="68" r="6" fill="#2d3142"/>
+        <text x="168" y="88" fill="#6b7280" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">START</text>
+
+        <!-- State 1: LoadMemory -->
+        <rect x="296" y="36" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="296" y="36" width="192" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="304" y="44" width="40" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="324" y="53" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">STATE</text>
+        <text x="392" y="74" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">LoadMemory</text>
+        <text x="392" y="90" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">载入会话记忆</text>
+
+        <!-- State 2: RouteIntent -->
+        <rect x="560" y="36" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="560" y="36" width="192" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="568" y="44" width="44" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="590" y="53" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">ROUTER</text>
+        <text x="656" y="74" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">RouteIntent</text>
+        <text x="656" y="90" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">意图识别与分流</text>
+
+        <!-- State 3: ChitChat -->
+        <rect x="72" y="188" width="176" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="72" y="188" width="176" height="64" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="80" y="196" width="40" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="100" y="205" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">STATE</text>
+        <text x="160" y="226" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">ChitChat</text>
+        <text x="160" y="242" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">闲聊直接回复</text>
+
+        <!-- State 4: Rewrite -->
+        <rect x="560" y="188" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="560" y="188" width="192" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="568" y="196" width="40" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="588" y="205" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">STATE</text>
+        <text x="656" y="226" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Rewrite</text>
+        <text x="656" y="242" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">查询改写与实体提取</text>
+
+        <!-- State 5: HybridRetrieve -->
+        <rect x="560" y="300" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="560" y="300" width="192" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="568" y="308" width="52" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="594" y="317" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">RETRIEVE</text>
+        <text x="656" y="338" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">HybridRetrieve</text>
+        <text x="656" y="354" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">混合并行检索（权限过滤）</text>
+
+        <!-- State 6: FuseRerank (FOCAL #1) -->
+        <rect x="560" y="412" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="560" y="412" width="192" height="64" rx="8" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="568" y="420" width="40" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.55)" stroke-width="0.8"/>
+        <text x="588" y="429" fill="#bf4520" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">GATE</text>
+        <text x="656" y="450" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">FuseRerank</text>
+        <text x="656" y="466" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">融合重排 + 置信门控</text>
+
+        <!-- State 7: RealtimeCheck -->
+        <rect x="916" y="412" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="916" y="412" width="192" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="924" y="420" width="40" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="944" y="429" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">GATE</text>
+        <text x="1012" y="450" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">RealtimeCheck</text>
+        <text x="1012" y="466" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">联网开关与兜底判定</text>
+
+        <!-- State 8: GenerateKB -->
+        <rect x="560" y="548" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="560" y="548" width="192" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="568" y="556" width="56" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="596" y="565" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">GENERATE</text>
+        <text x="656" y="586" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">GenerateKB</text>
+        <text x="656" y="602" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">知识库有据生成</text>
+
+        <!-- State 9: WebSearch -->
+        <rect x="832" y="548" width="176" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="832" y="548" width="176" height="64" rx="8" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.35)" stroke-width="1"/>
+        <rect x="840" y="556" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="858" y="565" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">MCP</text>
+        <text x="920" y="586" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">WebSearch</text>
+        <text x="920" y="602" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MCP 联网搜索</text>
+
+        <!-- State 10: RefuseGuide -->
+        <rect x="1088" y="548" width="176" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="1088" y="548" width="176" height="64" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="1096" y="556" width="56" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="1124" y="565" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">FALLBACK</text>
+        <text x="1176" y="586" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">RefuseGuide</text>
+        <text x="1176" y="602" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">拒答与追问引导</text>
+
+        <!-- State 11: Regenerate -->
+        <rect x="232" y="664" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="232" y="664" width="192" height="64" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.35)" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="240" y="672" width="40" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="260" y="681" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">RETRY</text>
+        <text x="328" y="702" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Regenerate</text>
+        <text x="328" y="718" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">带反馈重生成 / 保守降级</text>
+
+        <!-- State 12: SelfCheck (FOCAL #2) -->
+        <rect x="560" y="664" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="560" y="664" width="192" height="64" rx="8" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="568" y="672" width="44" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.55)" stroke-width="0.8"/>
+        <text x="590" y="681" fill="#bf4520" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">VERIFY</text>
+        <text x="656" y="702" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">SelfCheck</text>
+        <text x="656" y="718" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">答案自校验（Groundedness）</text>
+
+        <!-- State 13: GenerateWeb -->
+        <rect x="832" y="664" width="176" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="832" y="664" width="176" height="64" rx="8" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="840" y="672" width="56" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="868" y="681" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">GENERATE</text>
+        <text x="920" y="702" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">GenerateWeb</text>
+        <text x="920" y="718" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">联网结果生成（标注来源）</text>
+
+        <!-- State 14: Persist -->
+        <rect x="560" y="788" width="192" height="64" rx="8" fill="#f5f5f5"/>
+        <rect x="560" y="788" width="192" height="64" rx="8" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="568" y="796" width="52" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="594" y="805" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">PERSIST</text>
+        <text x="656" y="826" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Persist</text>
+        <text x="656" y="842" fill="#4f5d75" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">持久化消息与引用快照</text>
+
+        <!-- End ringed dot -->
+        <circle cx="656" cy="908" r="8" fill="none" stroke="#2d3142" stroke-width="1.2"/>
+        <circle cx="656" cy="908" r="5" fill="#2d3142"/>
+        <text x="684" y="912" fill="#6b7280" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="start">END</text>
+
+        <!-- ==================== LEGEND STRIP ==================== -->
+        <line x1="36" y1="940" x2="1284" y2="940" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <text x="36" y="958" fill="#4f5d75" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" letter-spacing="0.16em">LEGEND</text>
+
+        <rect x="36" y="970" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="56" y="979" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">核心门控 / 校验状态</text>
+
+        <rect x="208" y="970" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="228" y="979" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">标准处理状态</text>
+
+        <rect x="340" y="970" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="360" y="979" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">终态 / 兜底 / 持久化</text>
+
+        <rect x="520" y="970" width="14" height="10" rx="2" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.35)" stroke-width="1" stroke-dasharray="3,2"/>
+        <text x="540" y="979" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">条件重试路径</text>
+
+        <line x1="664" y1="975" x2="692" y2="975" stroke="#bf4520" stroke-width="1.3" marker-end="url(#arrow-accent)"/>
+        <text x="700" y="979" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">知识库命中主路径</text>
+
+        <line x1="844" y1="975" x2="872" y2="975" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="880" y="979" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">联网搜索兜底路径</text>
+
+        <line x1="1024" y1="975" x2="1052" y2="975" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="1060" y="979" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">异常 / 拒答 / 重试流转</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

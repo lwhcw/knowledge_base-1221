@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>自反馈数据流与知识闭环</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-soft:    #5a6580;
+      --color-accent:  #bf4520;
+      --color-link:    #2e5aa8;
+      --font-sans:     'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif SC', 'Microsoft YaHei', serif;
+      --font-mono:     'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      margin: 0;
+      padding: 24px;
+    }
+
+    .frame {
+      width: 1200px;
+      margin: 0 auto;
+    }
+
+    .diagram-container {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      color: var(--color-ink);
+      margin-bottom: 16px;
+    }
+
+    svg {
+      width: 1200px;
+      min-width: 1200px;
+      height: 448px;
+      display: block;
+    }
+
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; width: 100%; height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">DATA FLOW · 概要设计 7.3 · SELF-FEEDBACK LOOP</p>
+    <h1>自反馈数据流与知识闭环</h1>
+
+    <div class="diagram-container">
+      <svg width="1200" height="448" viewBox="0 0 1200 448" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="outline-05-feedback-loop-title outline-05-feedback-loop-desc">
+        <title id="outline-05-feedback-loop-title">自反馈数据流与知识闭环</title>
+        <desc id="outline-05-feedback-loop-desc">展示用户点赞或点踩反馈经 POST /feedback 写入 MySQL 反馈台账与 MongoDB 会话快照后，驱动 B 端反馈看板统计、知识缺口清单聚合，以及掌柜处理并触发文档入库与版本替换闭环的完整数据流。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+
+        <!-- Clean paper background -->
+        <rect width="1200" height="448" fill="#f5f5f5"/>
+
+        <!-- ==================== STAGE HEADERS ==================== -->
+        <!-- Stage 01 -->
+        <rect x="102" y="16" width="32" height="18" rx="9" fill="rgba(45,49,66,0.10)"/>
+        <text x="118" y="29" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">01</text>
+        <text x="118" y="52" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">反馈采集</text>
+
+        <!-- Stage 02 -->
+        <rect x="322" y="16" width="32" height="18" rx="9" fill="rgba(45,49,66,0.10)"/>
+        <text x="338" y="29" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">02</text>
+        <text x="338" y="52" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">接口接入与快照</text>
+
+        <!-- Stage 03 -->
+        <rect x="554" y="16" width="32" height="18" rx="9" fill="rgba(45,49,66,0.10)"/>
+        <text x="570" y="29" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">03</text>
+        <text x="570" y="52" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">落库与缺口洞察</text>
+
+        <!-- Stage 04 -->
+        <rect x="802" y="16" width="32" height="18" rx="9" fill="rgba(45,49,66,0.10)"/>
+        <text x="818" y="29" fill="#2d3142" font-size="10" font-weight="600" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">04</text>
+        <text x="818" y="52" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">看板与状态闭环</text>
+
+        <!-- Stage 05 (Focal Stage) -->
+        <rect x="1052" y="16" width="32" height="18" rx="9" fill="rgba(191,69,32,0.18)"/>
+        <text x="1068" y="29" fill="#bf4520" font-size="10" font-weight="600" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">05</text>
+        <text x="1068" y="52" fill="#bf4520" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">掌柜处理与入库</text>
+
+        <!-- Header divider -->
+        <line x1="20" y1="68" x2="1180" y2="68" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+
+        <!-- Subtle row lane tints -->
+        <rect x="20" y="80" width="1160" height="124" rx="6" fill="rgba(45,49,66,0.018)"/>
+        <text x="32" y="96" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">主链路 · 采集 → 落库 → 运营处理</text>
+
+        <rect x="20" y="244" width="1160" height="124" rx="6" fill="rgba(45,49,66,0.025)"/>
+        <text x="32" y="260" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">衍生与闭环 · 快照 · 缺口 · 版本重建</text>
+
+        <!-- ==================== CONNECTORS (painted before nodes) ==================== -->
+        <!-- A -> B (horizontal, link blue HTTP POST) -->
+        <line x1="208" y1="148" x2="248" y2="148" stroke="#2e5aa8" stroke-width="1.3" marker-end="url(#arrow-link)"/>
+
+        <!-- B -> C (horizontal, standard write) -->
+        <line x1="428" y1="148" x2="468" y2="148" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- B -> D (vertical, snapshot association) -->
+        <line x1="338" y1="188" x2="338" y2="276" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="346" y="220" width="76" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="384" y="234" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">关联上下文</text>
+
+        <!-- C -> E (horizontal, dashboard query) -->
+        <line x1="672" y1="148" x2="716" y2="148" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- C -> I (vertical, gap aggregation) -->
+        <line x1="570" y1="188" x2="570" y2="276" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="578" y="220" width="88" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="622" y="234" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">高频主题统计</text>
+
+        <!-- E -> F (horizontal, operator review) -->
+        <line x1="920" y1="148" x2="964" y2="148" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- F -> G (vertical, focal accent trigger pipeline) -->
+        <line x1="1068" y1="188" x2="1068" y2="276" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+        <rect x="968" y="220" width="92" height="20" rx="2" fill="#f5f5f5"/>
+        <text x="1014" y="234" fill="#bf4520" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">触发入库更新</text>
+
+        <!-- G -> H (horizontal right-to-left, focal accent close loop) -->
+        <line x1="964" y1="316" x2="920" y2="316" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+
+        <!-- ==================== NODES (painted after connectors) ==================== -->
+
+        <!-- A: User Feedback Action (x=28, y=108, w=180, h=80) -->
+        <rect x="28" y="108" width="180" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="28" y="108" width="180" height="80" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="36" y="116" width="44" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="58" y="126" fill="#4f5d75" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">INPUT</text>
+        <text x="118" y="148" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">用户提交反馈</text>
+        <text x="118" y="168" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">点击 👍 / 👎 + 原因</text>
+
+        <!-- B: POST /feedback API (x=248, y=108, w=180, h=80) -->
+        <rect x="248" y="108" width="180" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="248" y="108" width="180" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="256" y="116" width="36" height="14" rx="2" fill="transparent" stroke="rgba(46,90,168,0.45)" stroke-width="0.8"/>
+        <text x="274" y="126" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">API</text>
+        <text x="338" y="148" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">反馈接收接口</text>
+        <text x="338" y="168" fill="#2e5aa8" font-size="11" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">POST /feedback</text>
+
+        <!-- C: MySQL qa_feedback (x=468, y=108, w=204, h=80) -->
+        <rect x="468" y="108" width="204" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="468" y="108" width="204" height="80" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="476" y="116" width="48" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="500" y="126" fill="#4f5d75" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">STORE</text>
+        <text x="570" y="148" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MySQL 反馈台账</text>
+        <text x="570" y="168" fill="#4f5d75" font-size="11" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle">qa_feedback</text>
+
+        <!-- E: B-End Feedback Dashboard (x=716, y=108, w=204, h=80) -->
+        <rect x="716" y="108" width="204" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="716" y="108" width="204" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="724" y="116" width="48" height="14" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="748" y="126" fill="#4f5d75" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">B-END</text>
+        <text x="818" y="148" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">B 端反馈看板</text>
+        <text x="818" y="168" fill="#5a6580" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">统计概览 · 反馈明细</text>
+
+        <!-- F: Focal Operator Action (x=964, y=108, w=208, h=80) -->
+        <rect x="964" y="108" width="208" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="964" y="108" width="208" height="80" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.4"/>
+        <rect x="972" y="116" width="52" height="14" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="998" y="126" fill="#bf4520" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">ACTION</text>
+        <text x="1068" y="148" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">掌柜处理反馈</text>
+        <text x="1068" y="168" fill="#bf4520" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">编辑文档 / 新建文档 / 忽略</text>
+
+        <!-- D: MongoDB Message Snapshot (x=236, y=276, w=204, h=80) -->
+        <rect x="236" y="276" width="204" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="236" y="276" width="204" height="80" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="244" y="284" width="48" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="268" y="294" fill="#4f5d75" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">STORE</text>
+        <text x="338" y="316" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MongoDB 会话快照</text>
+        <text x="338" y="336" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">关联 message_id 快照</text>
+
+        <!-- I: Knowledge Gap List (x=468, y=276, w=204, h=80) -->
+        <rect x="468" y="276" width="204" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="468" y="276" width="204" height="80" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="476" y="284" width="56" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="504" y="294" fill="#4f5d75" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">INSIGHT</text>
+        <text x="570" y="316" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">知识缺口清单</text>
+        <text x="570" y="336" fill="#5a6580" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">高频未命中 / 联网主题</text>
+
+        <!-- H: Resolve & Archive (x=716, y=276, w=204, h=80) -->
+        <rect x="716" y="276" width="204" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="716" y="276" width="204" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1.2"/>
+        <rect x="724" y="284" width="52" height="14" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="750" y="294" fill="#4f5d75" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">CLOSED</text>
+        <text x="818" y="316" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">标记反馈已解决</text>
+        <text x="818" y="336" fill="#5a6580" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">记录处理备注 · 闭环归档</text>
+
+        <!-- G: Trigger Ingest / Version Replace Pipeline (x=964, y=276, w=208, h=80) -->
+        <rect x="964" y="276" width="208" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="964" y="276" width="208" height="80" rx="6" fill="#ffffff" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="972" y="284" width="60" height="14" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="1002" y="294" fill="#bf4520" font-size="8" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">PIPELINE</text>
+        <text x="1068" y="316" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">触发入库 / 版本替换</text>
+        <text x="1068" y="336" fill="#5a6580" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">重建 Milvus 向量与 Neo4j 图谱</text>
+
+        <!-- ==================== LEGEND STRIP (bottom) ==================== -->
+        <line x1="20" y1="392" x2="1180" y2="392" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <text x="20" y="420" fill="#4f5d75" font-size="10" font-weight="600" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" letter-spacing="0.12em">LEGEND</text>
+
+        <!-- Legend 1: API HTTP -->
+        <line x1="100" y1="416" x2="132" y2="416" stroke="#2e5aa8" stroke-width="1.3" marker-end="url(#arrow-link)"/>
+        <text x="142" y="420" fill="#2d3142" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">API 提交</text>
+
+        <!-- Legend 2: Standard flow -->
+        <line x1="224" y1="416" x2="256" y2="416" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="266" y="420" fill="#2d3142" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">数据写入 / 看板读取</text>
+
+        <!-- Legend 3: Focal closure -->
+        <line x1="416" y1="416" x2="448" y2="416" stroke="#bf4520" stroke-width="1.5" marker-end="url(#arrow-accent)"/>
+        <text x="458" y="420" fill="#2d3142" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">知识更新闭环（核心路径）</text>
+
+        <!-- Legend 4: Async aggregation -->
+        <line x1="636" y1="416" x2="668" y2="416" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="678" y="420" fill="#2d3142" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">离线 / 周期性缺口聚合</text>
+
+        <!-- Legend 5: Store box -->
+        <rect x="844" y="408" width="20" height="14" rx="3" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="874" y="420" fill="#2d3142" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">持久化存储（MySQL / MongoDB）</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

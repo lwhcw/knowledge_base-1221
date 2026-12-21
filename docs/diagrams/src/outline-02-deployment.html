@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>部署架构（V1 Docker Compose）· 旅游掌柜智库</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:  #f5f5f5;
+      --color-ink:    #2d3142;
+      --color-muted:  #4f5d75;
+      --color-soft:   #6b7280;
+      --color-accent: #bf4520;
+      --font-sans:    'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif SC', 'Microsoft YaHei', serif;
+      --font-mono:    'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      margin: 0;
+      padding: 24px;
+    }
+
+    .frame {
+      width: 1400px;
+      margin: 0 auto;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      color: var(--color-ink);
+      margin-bottom: 16px;
+    }
+
+    .diagram-container {
+      width: 1400px;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 1400px;
+      min-width: 1400px;
+      height: 660px;
+      display: block;
+    }
+
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; width: 100%; height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Deployment · 旅游掌柜智库（RAG）</p>
+    <h1>部署架构（V1 Docker Compose）</h1>
+
+    <div class="diagram-container">
+      <svg width="1400" height="660" viewBox="0 0 1400 660" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="outline-02-deployment-title outline-02-deployment-desc">
+        <title id="outline-02-deployment-title">部署架构（V1 Docker Compose）</title>
+        <desc id="outline-02-deployment-desc">展示旅游掌柜智库 V1 部署拓扑：用户浏览器经 Nginx 进入应用服务器 Docker Compose 内的 FastAPI、Celery Worker、Beat、Redis 及五类数据存储，并跨主机调用生产期 GPU 推理服务器（vLLM、TEI/Xinference）与外部 MCP Search Server。</desc>
+
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+
+        <!-- Clean paper background -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ==================== ZONES (drawn first) ==================== -->
+        <!-- Zone 1: AppHost -->
+        <rect x="200" y="20" width="860" height="556" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="216" y="12" width="212" height="18" rx="2" fill="#f5f5f5"/>
+        <text x="322" y="25" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">应用服务器（Docker Compose）</text>
+
+        <!-- Zone 2: GPUHost -->
+        <rect x="1132" y="20" width="244" height="348" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="1148" y="12" width="184" height="18" rx="2" fill="#f5f5f5"/>
+        <text x="1240" y="25" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">GPU 推理服务器（生产期）</text>
+
+        <!-- Dev-mode note inside GPUHost -->
+        <rect x="1148" y="324" width="212" height="32" rx="4" fill="rgba(45,49,66,0.04)" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <text x="1254" y="338" fill="#6b7280" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">开发期：vLLM 与 Reranker 走云 API</text>
+        <text x="1254" y="351" fill="#6b7280" font-size="10" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">仅 BGE-M3 在本机运行</text>
+
+        <!-- ==================== CONNECTORS (drawn before nodes) ==================== -->
+        <!-- Browser -> nginx (cross-zone, link-blue) -->
+        <line x1="160" y1="136" x2="224" y2="136" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- nginx -> api (in-zone, muted) -->
+        <line x1="368" y1="136" x2="436" y2="136" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- api -> redis (in-zone, muted) -->
+        <line x1="536" y1="184" x2="536" y2="252" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- worker -> redis (in-zone, muted, async consume) -->
+        <line x1="536" y1="400" x2="536" y2="328" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- beat -> redis (in-zone, muted, scheduled trigger) -->
+        <line x1="368" y1="292" x2="436" y2="292" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- api -> 5 data stores (trunk at x=664, branches to left edge y+20) -->
+        <path d="M 632,112 H 656 Q 664,112 664,120 V 444 Q 664,452 672,452 H 684 A 4,4 0 0 1 692,452 H 728" fill="none" stroke="#4f5d75" stroke-width="1.1" marker-end="url(#arrow)"/>
+        <line x1="664" y1="112" x2="728" y2="112" stroke="#4f5d75" stroke-width="1.1" marker-end="url(#arrow)"/>
+        <path d="M 664,196 H 684 A 4,4 0 0 1 692,196 H 728" fill="none" stroke="#4f5d75" stroke-width="1.1" marker-end="url(#arrow)"/>
+        <path d="M 664,280 H 684 A 4,4 0 0 1 692,280 H 728" fill="none" stroke="#4f5d75" stroke-width="1.1" marker-end="url(#arrow)"/>
+        <path d="M 664,364 H 684 A 4,4 0 0 1 692,364 H 728" fill="none" stroke="#4f5d75" stroke-width="1.1" marker-end="url(#arrow)"/>
+
+        <!-- worker -> 5 data stores (trunk at x=688, branches to left edge y+44) -->
+        <path d="M 632,476 H 680 Q 688,476 688,468 V 144 Q 688,136 696,136 H 728" fill="none" stroke="#4f5d75" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="688" y1="220" x2="728" y2="220" stroke="#4f5d75" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="688" y1="304" x2="728" y2="304" stroke="#4f5d75" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="688" y1="388" x2="728" y2="388" stroke="#4f5d75" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="688" y1="476" x2="728" y2="476" stroke="#4f5d75" stroke-width="1.1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+
+        <!-- milvus-standalone -> etcd & minio -->
+        <line x1="904" y1="376" x2="936" y2="376" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="816" y1="408" x2="816" y2="432" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- api -> MCP Search Server (cross-zone, link-blue, top corridor y=44, vertical x=1080) -->
+        <path d="M 512,92 V 52 Q 512,44 520,44 H 1072 Q 1080,44 1080,52 V 452 Q 1080,460 1088,460 H 1108 A 4,4 0 0 1 1116,460 H 1132" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- api -> vLLM & TEI/Xinference (cross-zone, link-blue, top corridor y=72, vertical x=1096) -->
+        <path d="M 560,92 V 80 Q 560,72 568,72 H 1088 Q 1096,72 1096,80 V 240 Q 1096,248 1104,248 H 1108 A 4,4 0 0 1 1116,248 H 1152" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="1096" y1="120" x2="1152" y2="120" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- worker -> vLLM & TEI/Xinference (cross-zone, link-blue dashed, bottom corridor y=540, vertical x=1112) -->
+        <path d="M 536,492 V 532 Q 536,540 544,540 H 1104 Q 1112,540 1112,532 V 164 Q 1112,156 1120,156 H 1152" fill="none" stroke="#2e5aa8" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <line x1="1112" y1="284" x2="1152" y2="284" stroke="#2e5aa8" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+
+        <!-- ==================== CONNECTOR LABELS (with opaque mask & 6-10px gap) ==================== -->
+        <!-- Browser -> nginx -->
+        <rect x="164" y="114" width="56" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="192" y="124" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.04em">HTTPS/SSE</text>
+
+        <!-- api -> redis -->
+        <rect x="544" y="210" width="68" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="578" y="222" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">缓存 / 投递</text>
+
+        <!-- worker -> redis -->
+        <rect x="544" y="356" width="56" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="572" y="368" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">消费任务</text>
+
+        <!-- beat -> redis -->
+        <rect x="376" y="268" width="52" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="402" y="280" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">定时巡检</text>
+
+        <!-- api -> MCP label on top corridor -->
+        <rect x="820" y="24" width="84" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="862" y="34" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.04em">MCP / HTTP</text>
+
+        <!-- api -> GPU label on top corridor -->
+        <rect x="668" y="52" width="108" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="722" y="62" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.04em">OPENAI API / HTTP</text>
+
+        <!-- worker -> GPU label on bottom corridor -->
+        <rect x="756" y="514" width="144" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="828" y="526" fill="#2e5aa8" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">批量向量化 / 图谱抽取</text>
+
+        <!-- ==================== NODES (drawn after connectors) ==================== -->
+
+        <!-- Node: 用户浏览器 (input) -->
+        <rect x="24" y="96" width="136" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="24" y="96" width="136" height="80" rx="6" fill="rgba(79,93,117,0.10)" stroke="#6b7280" stroke-width="1"/>
+        <rect x="32" y="104" width="44" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="54" y="113" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+        <text x="92" y="142" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">用户浏览器</text>
+        <text x="92" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">C-H5 / B-Admin</text>
+
+        <!-- Node: nginx 容器 -->
+        <rect x="224" y="96" width="144" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="224" y="96" width="144" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="232" y="104" width="52" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="258" y="113" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">INGRESS</text>
+        <text x="296" y="140" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">nginx 容器</text>
+        <text x="296" y="160" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">1.25+ · Proxy / SSE</text>
+
+        <!-- Node: api 容器 × N (FOCAL #1) -->
+        <rect x="436" y="92" width="196" height="92" rx="6" fill="#f5f5f5"/>
+        <rect x="436" y="92" width="196" height="92" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="444" y="100" width="60" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.55)" stroke-width="0.8"/>
+        <text x="474" y="109" fill="#bf4520" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">CONTAINER</text>
+        <!-- Replica badge ×N -->
+        <rect x="596" y="100" width="28" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.55)" stroke-width="0.8"/>
+        <text x="610" y="109" fill="#bf4520" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">×N</text>
+        <text x="534" y="136" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">api 容器</text>
+        <rect x="444" y="148" width="180" height="24" rx="4" fill="rgba(45,49,66,0.05)" stroke="#bf4520" stroke-width="0.8"/>
+        <text x="452" y="164" fill="#2d3142" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">FastAPI</text>
+        <text x="616" y="164" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="end">LangGraph</text>
+
+        <!-- Node: beat 容器 -->
+        <rect x="224" y="252" width="144" height="76" rx="6" fill="#f5f5f5"/>
+        <rect x="224" y="252" width="144" height="76" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="232" y="260" width="64" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="264" y="269" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">SCHEDULER</text>
+        <text x="296" y="294" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">beat 容器</text>
+        <text x="296" y="312" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">Celery Beat</text>
+
+        <!-- Node: redis (store) -->
+        <rect x="436" y="252" width="196" height="76" rx="6" fill="#f5f5f5"/>
+        <rect x="436" y="252" width="196" height="76" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="444" y="260" width="48" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="468" y="269" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">BROKER</text>
+        <text x="534" y="294" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">redis</text>
+        <text x="534" y="312" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">7.x · Queue / Cache / Lock</text>
+
+        <!-- Node: worker 容器 × M -->
+        <rect x="436" y="400" width="196" height="92" rx="6" fill="#f5f5f5"/>
+        <rect x="436" y="400" width="196" height="92" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="444" y="408" width="60" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="474" y="417" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">CONTAINER</text>
+        <!-- Replica badge ×M -->
+        <rect x="596" y="408" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="610" y="417" fill="#2d3142" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">×M</text>
+        <text x="534" y="444" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">worker 容器</text>
+        <rect x="444" y="456" width="180" height="24" rx="4" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="0.8"/>
+        <text x="452" y="472" fill="#2d3142" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">Celery Worker</text>
+        <text x="616" y="472" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="end">v5</text>
+
+        <!-- Data Store 1: mysql -->
+        <rect x="728" y="92" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="728" y="92" width="176" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="736" y="100" width="40" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="756" y="109" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">STORE</text>
+        <text x="816" y="128" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">mysql</text>
+        <text x="816" y="144" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">8.0 · RDBMS</text>
+
+        <!-- Data Store 2: mongodb -->
+        <rect x="728" y="176" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="728" y="176" width="176" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="736" y="184" width="40" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="756" y="193" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">STORE</text>
+        <text x="816" y="212" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">mongodb</text>
+        <text x="816" y="228" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">7.x · Session / Snapshot</text>
+
+        <!-- Data Store 3: neo4j -->
+        <rect x="728" y="260" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="728" y="260" width="176" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="736" y="268" width="40" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="756" y="277" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">GRAPH</text>
+        <text x="816" y="296" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">neo4j</text>
+        <text x="816" y="312" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">5.x · GraphRAG</text>
+
+        <!-- Data Store 4: milvus-standalone -->
+        <rect x="728" y="344" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="728" y="344" width="176" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="736" y="352" width="44" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="758" y="361" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">VECTOR</text>
+        <text x="816" y="380" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">milvus-standalone</text>
+        <text x="816" y="396" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">2.5 · Dense + Sparse</text>
+
+        <!-- Data Store 5: minio -->
+        <rect x="728" y="432" width="176" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="728" y="432" width="176" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="736" y="440" width="44" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="758" y="449" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">OBJECT</text>
+        <text x="816" y="468" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">minio</text>
+        <text x="816" y="484" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">S3 · Docs / Images</text>
+
+        <!-- Data Store 6: etcd (Milvus metadata) -->
+        <rect x="936" y="344" width="104" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="936" y="344" width="104" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="944" y="352" width="36" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="962" y="361" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">META</text>
+        <text x="988" y="380" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">etcd</text>
+        <text x="988" y="396" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle">Milvus KV</text>
+
+        <!-- GPU Node 1: vLLM (FOCAL #2) -->
+        <rect x="1152" y="92" width="204" height="92" rx="6" fill="#f5f5f5"/>
+        <rect x="1152" y="92" width="204" height="92" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="1160" y="100" width="52" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.55)" stroke-width="0.8"/>
+        <text x="1186" y="109" fill="#bf4520" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">GPU LLM</text>
+        <text x="1254" y="136" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">vLLM</text>
+        <rect x="1160" y="148" width="188" height="24" rx="4" fill="rgba(45,49,66,0.05)" stroke="#bf4520" stroke-width="0.8"/>
+        <text x="1168" y="164" fill="#2d3142" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">Qwen2.5</text>
+        <text x="1340" y="164" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="end">14B / 32B</text>
+
+        <!-- GPU Node 2: TEI / Xinference -->
+        <rect x="1152" y="216" width="204" height="92" rx="6" fill="#f5f5f5"/>
+        <rect x="1152" y="216" width="204" height="92" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="1160" y="224" width="60" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="1190" y="233" fill="#2d3142" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">INFERENCE</text>
+        <text x="1254" y="260" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">TEI / Xinference</text>
+        <rect x="1160" y="272" width="188" height="24" rx="4" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="0.8"/>
+        <text x="1168" y="288" fill="#2d3142" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">BGE-M3 + Reranker</text>
+        <text x="1340" y="288" fill="#4f5d75" font-size="9" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="end">Local</text>
+
+        <!-- External Node: MCP Search Server -->
+        <rect x="1132" y="416" width="244" height="88" rx="6" fill="#f5f5f5"/>
+        <rect x="1132" y="416" width="244" height="88" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.35)" stroke-width="1"/>
+        <rect x="1140" y="424" width="56" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="1168" y="433" fill="#4f5d75" font-size="7" font-family="'Geist Mono', 'Consolas', monospace" text-anchor="middle" letter-spacing="0.06em">EXTERNAL</text>
+        <text x="1254" y="458" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MCP Search Server</text>
+        <text x="1254" y="480" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">外部 / sidecar · 可插拔联网搜索</text>
+
+        <!-- ==================== LEGEND STRIP ==================== -->
+        <line x1="24" y1="600" x2="1376" y2="600" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+        <text x="24" y="618" fill="#4f5d75" font-size="8" font-family="'Geist Mono', 'Consolas', monospace" letter-spacing="0.16em">LEGEND</text>
+
+        <rect x="24" y="630" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="44" y="639" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">核心服务 / 主推理</text>
+
+        <rect x="188" y="630" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="208" y="639" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">应用 / 推理容器</text>
+
+        <rect x="340" y="630" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="360" y="639" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">存储 / 队列中间件</text>
+
+        <rect x="504" y="630" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.35)" stroke-width="1"/>
+        <text x="524" y="639" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">外部服务 / 客户端</text>
+
+        <line x1="676" y1="635" x2="704" y2="635" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="712" y="639" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">跨主机 / 外部调用</text>
+
+        <line x1="860" y1="635" x2="888" y2="635" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="896" y="639" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">同主机同步调用</text>
+
+        <line x1="1028" y1="635" x2="1056" y2="635" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="1064" y="639" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">异步队列 / 后台入库</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

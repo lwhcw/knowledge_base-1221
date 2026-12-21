@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>旅游掌柜智库（RAG）系统总体架构</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-soft:    #5a6580;
+      --color-accent:  #bf4520;
+      --color-link:    #2e5aa8;
+      --font-sans:     'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Sans SC', 'Microsoft YaHei', serif;
+      --font-mono:     'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      margin: 0;
+      padding: 24px;
+    }
+
+    .frame {
+      width: 1360px;
+      margin: 0 auto;
+    }
+
+    .header {
+      height: 68px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+      color: var(--color-ink);
+    }
+
+    .diagram-container {
+      width: 1360px;
+      overflow-x: auto;
+    }
+
+    svg {
+      width: 1360px;
+      height: 956px;
+      min-width: 1360px;
+      display: block;
+    }
+
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; width: 100%; height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <div class="header">
+      <p class="eyebrow">ARCHITECTURE · 旅游掌柜智库（RAG）技术架构方案</p>
+      <h1>系统总体架构</h1>
+    </div>
+
+    <div class="diagram-container">
+      <svg width="1360" height="956" viewBox="0 0 1360 956" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="arch-01-system-architecture-title arch-01-system-architecture-desc">
+        <title id="arch-01-system-architecture-title">旅游掌柜智库（RAG）系统总体架构</title>
+        <desc id="arch-01-system-architecture-desc">展示旅游掌柜智库从 C/B 端前端接入、FastAPI 网关服务、RAG 与 Agent 编排核心、异步文档入库流水线到五库协同存储层的整体系统架构与数据流向。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+
+        <!-- Clean paper background -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <!-- ==================== ZONES (drawn first) ==================== -->
+
+        <!-- Zone 1: 前端接入层 -->
+        <rect x="44" y="20" width="1272" height="104" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <rect x="60" y="12" width="100" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="110" y="24" fill="#5a6580" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">前端接入层</text>
+
+        <!-- Zone 2: 网关与业务服务层 -->
+        <rect x="44" y="160" width="1272" height="104" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <rect x="60" y="152" width="248" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="184" y="164" fill="#5a6580" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">网关与业务服务层（Python FastAPI）</text>
+
+        <!-- Zone 3: RAG 与 Agent 编排核心层 -->
+        <rect x="44" y="312" width="716" height="348" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <rect x="60" y="304" width="196" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="158" y="316" fill="#5a6580" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">RAG 与 Agent 编排核心层</text>
+
+        <!-- Zone 4: 异步文档入库流水线 -->
+        <rect x="820" y="312" width="452" height="348" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.14)" stroke-width="1" stroke-dasharray="5,4"/>
+        <rect x="836" y="304" width="224" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="948" y="316" fill="#5a6580" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">异步文档入库流水线（Worker）</text>
+
+        <!-- Zone 5: 五库协同存储层 -->
+        <rect x="44" y="744" width="1272" height="124" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <rect x="60" y="736" width="128" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="124" y="748" fill="#5a6580" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">五库协同存储层</text>
+
+        <!-- ==================== CONNECTORS (drawn before nodes) ==================== -->
+
+        <!-- 1. C_UI -> AUTH (enters right of Zone 2 label) -->
+        <path d="M 360,108 V 124 Q 360,132 352,132 H 336 Q 328,132 328,140 V 188" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 2. B_UI -> AUTH (enters right of Zone 2 label) -->
+        <path d="M 1000,108 V 136 Q 1000,144 992,144 H 380 Q 372,144 372,152 V 188" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 3. AUTH -> API (headline path) -->
+        <line x1="400" y1="218" x2="480" y2="218" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- 4. API -> IMG_PROXY -->
+        <line x1="840" y1="218" x2="960" y2="218" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 5. IMG_PROXY -> MINIO (far-right corridor x=1332) -->
+        <path d="M 1280,218 H 1324 Q 1332,218 1332,226 V 712 Q 1332,720 1324,720 H 1240 Q 1232,720 1232,728 V 776" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 6. API -> MONGO (far-left corridor x=20, enters right of Zone 5 label) -->
+        <path d="M 516,248 V 268 Q 516,276 508,276 H 28 Q 20,276 20,284 V 700 Q 20,708 28,708 H 212 Q 220,708 220,716 V 776" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 7. API -> ROUTER (headline path, enters right of Zone 3 label) -->
+        <path d="M 596,248 V 284 Q 596,292 588,292 H 264 Q 256,292 256,300 V 348" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- 8. API -> MYSQL (center corridor x=796) -->
+        <path d="M 708,248 V 284 Q 708,292 716,292 H 788 Q 796,292 796,300 V 696 Q 796,704 804,704 H 880 Q 888,704 888,712 V 776" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 9. API -.-> PARSER (async task submission, enters right of Zone 4 label) -->
+        <path d="M 800,248 V 268 Q 800,276 808,276 H 1112 Q 1120,276 1120,284 V 344" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- Arrow label for API -.-> PARSER (gap >= 6px above y=276) -->
+        <rect x="876" y="252" width="164" height="16" rx="2" fill="#f5f5f5"/>
+        <text x="958" y="264" fill="#5a6580" font-size="11" font-weight="500" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">提交异步解析 / 版本替换任务</text>
+
+        <!-- 10. ROUTER -> RETRIEVER (headline path) -->
+        <line x1="272" y1="382" x2="304" y2="382" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- 11. ROUTER -> MCP_CLIENT (external/conditional) -->
+        <line x1="170" y1="416" x2="170" y2="528" stroke="#2e5aa8" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+
+        <!-- 12. RETRIEVER -> RERANK (headline path) -->
+        <line x1="524" y1="382" x2="556" y2="382" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- 13. RERANK -> MODEL_ADAPTER (headline path) -->
+        <line x1="648" y1="416" x2="648" y2="528" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- 14. RETRIEVER -> MILVUS (straight vertical through open channel) -->
+        <line x1="348" y1="416" x2="348" y2="776" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- 15. RETRIEVER -> NEO4J (through open channel) -->
+        <path d="M 392,416 V 676 Q 392,684 400,684 H 624 Q 632,684 632,692 V 776" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+        <!-- 16. MCP_CLIENT -> MODEL_ADAPTER (hops over RETRIEVER -> MILVUS at x=348 and RETRIEVER -> NEO4J at x=392) -->
+        <path d="M 300,562 H 340 a 8,8 0 0,1 16,0 H 384 a 8,8 0 0,1 16,0 H 436" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+
+        <!-- 17. PARSER -> MINIO (right corridor x=1308) -->
+        <path d="M 1248,376 H 1300 Q 1308,376 1308,384 V 692 Q 1308,700 1300,700 H 1148 Q 1140,700 1140,708 V 776" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 18. PARSER -> CHUNKER -->
+        <line x1="1046" y1="408" x2="1046" y2="456" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 19. CHUNKER -> KG_EXT -->
+        <line x1="1046" y1="520" x2="1046" y2="568" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 20. CHUNKER -> MODEL_ADAPTER (hops over API -> MYSQL at x=796) -->
+        <path d="M 844,476 H 804 a 8,8 0 0,0 -16,0 H 776 Q 768,476 768,484 V 554 Q 768,562 760,562 H 740" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 21. CHUNKER -> MILVUS (hops over API -> MYSQL at x=796 and RETRIEVER -> NEO4J at x=632) -->
+        <path d="M 844,500 H 804 a 8,8 0 0,0 -16,0 H 788 Q 780,500 780,508 V 696 Q 780,704 772,704 H 640 a 8,8 0 0,0 -16,0 H 504 Q 496,704 496,712 V 776" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 22. KG_EXT -> NEO4J (hops over API -> MYSQL at x=888) -->
+        <path d="M 980,632 V 716 Q 980,724 972,724 H 896 a 8,8 0 0,0 -16,0 H 740 Q 732,724 732,732 V 776" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- 23. KG_EXT -> MYSQL -->
+        <path d="M 1100,632 V 676 Q 1100,684 1092,684 H 988 Q 980,684 980,692 V 776" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- ==================== NODES (drawn after arrows) ==================== -->
+
+        <!-- Zone 1: Client Nodes -->
+        <!-- C_UI -->
+        <rect x="140" y="48" width="440" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="140" y="48" width="440" height="60" rx="6" fill="rgba(79,93,117,0.08)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="148" y="54" width="52" height="14" rx="2" fill="transparent" stroke="rgba(90,101,128,0.45)" stroke-width="0.8"/>
+        <text x="174" y="64" fill="#5a6580" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">WEB/H5</text>
+        <text x="360" y="76" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">C 端游客问答（Web / H5 响应式）</text>
+        <text x="360" y="96" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">免登录 · 联网开关 · 溯源 / 图片 · 自反馈</text>
+
+        <!-- B_UI -->
+        <rect x="780" y="48" width="440" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="780" y="48" width="440" height="60" rx="6" fill="rgba(79,93,117,0.08)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="788" y="54" width="44" height="14" rx="2" fill="transparent" stroke="rgba(90,101,128,0.45)" stroke-width="0.8"/>
+        <text x="810" y="64" fill="#5a6580" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">ADMIN</text>
+        <text x="1000" y="76" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">B 端掌柜后台（Web）</text>
+        <text x="1000" y="96" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">JWT 登录 · 内部问答 · 知识库管理 · 反馈看板</text>
+
+        <!-- Zone 2: Gateway Nodes -->
+        <!-- AUTH -->
+        <rect x="80" y="188" width="320" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="80" y="188" width="320" height="60" rx="6" fill="rgba(191,69,32,0.04)" stroke="rgba(191,69,32,0.50)" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="88" y="194" width="40" height="14" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="108" y="204" fill="#bf4520" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">AUTH</text>
+        <text x="240" y="216" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">鉴权与限流中间件</text>
+        <text x="240" y="236" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">JWT / 匿名 Session / 滑动窗口限流</text>
+
+        <!-- API (FOCAL 1) -->
+        <rect x="480" y="188" width="360" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="480" y="188" width="360" height="60" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="488" y="194" width="52" height="14" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="514" y="204" fill="#bf4520" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">FASTAPI</text>
+        <text x="660" y="216" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">FastAPI 核心服务</text>
+        <text x="660" y="236" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">无状态 · 支持多实例水平扩展</text>
+
+        <!-- IMG_PROXY -->
+        <rect x="960" y="188" width="320" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="960" y="188" width="320" height="60" rx="6" fill="rgba(191,69,32,0.04)" stroke="rgba(191,69,32,0.50)" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="968" y="194" width="44" height="14" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="990" y="204" fill="#bf4520" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">PROXY</text>
+        <text x="1120" y="216" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">图片安全访问代理</text>
+        <text x="1120" y="236" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">校验 public / internal 权限</text>
+
+        <!-- Zone 3: RAG & Agent Core Nodes -->
+        <!-- ROUTER -->
+        <rect x="68" y="348" width="204" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="68" y="348" width="204" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="76" y="354" width="48" height="14" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="100" y="364" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">ROUTER</text>
+        <text x="170" y="384" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">意图路由器</text>
+        <text x="170" y="404" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">闲聊 / 旅游业务 / 强实时</text>
+
+        <!-- RETRIEVER (FOCAL 2) -->
+        <rect x="304" y="348" width="220" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="304" y="348" width="220" height="68" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <rect x="312" y="354" width="48" height="14" rx="2" fill="transparent" stroke="rgba(191,69,32,0.45)" stroke-width="0.8"/>
+        <text x="336" y="364" fill="#bf4520" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">HYBRID</text>
+        <text x="414" y="384" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">双路混合检索引擎</text>
+        <text x="414" y="404" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Milvus 向量 ∥ Neo4j 图谱子图</text>
+
+        <!-- RERANK -->
+        <rect x="556" y="348" width="184" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="556" y="348" width="184" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="564" y="354" width="48" height="14" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="588" y="364" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">RERANK</text>
+        <text x="648" y="384" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">融合与重排模块</text>
+        <text x="648" y="404" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">RRF + Reranker + 门控</text>
+
+        <!-- MCP_CLIENT -->
+        <rect x="68" y="528" width="232" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="68" y="528" width="232" height="68" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.35)" stroke-width="1"/>
+        <rect x="76" y="534" width="36" height="14" rx="2" fill="transparent" stroke="rgba(46,90,168,0.45)" stroke-width="0.8"/>
+        <text x="94" y="544" fill="#2e5aa8" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">MCP</text>
+        <text x="184" y="564" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MCP 联网搜索客户端</text>
+        <text x="184" y="584" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">开关开启且触发条件满足时调用</text>
+
+        <!-- MODEL_ADAPTER -->
+        <rect x="436" y="528" width="304" height="68" rx="6" fill="#f5f5f5"/>
+        <rect x="436" y="528" width="304" height="68" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="444" y="534" width="52" height="14" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="470" y="544" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">ADAPTER</text>
+        <text x="588" y="564" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">统一模型适配层</text>
+        <text x="588" y="584" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">LLM (OpenAI 兼容) / Reranker / 本地 Embedding</text>
+
+        <!-- Zone 4: Async Pipeline Nodes -->
+        <!-- PARSER -->
+        <rect x="844" y="344" width="404" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="844" y="344" width="404" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.45)" stroke-width="1"/>
+        <rect x="852" y="350" width="48" height="14" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="876" y="360" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">PARSE</text>
+        <text x="1046" y="376" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">统一转 Markdown 转换器</text>
+        <text x="1046" y="396" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">DOCX / PDF / TXT / MD → 标准 MD + 图片抽取</text>
+
+        <!-- CHUNKER -->
+        <rect x="844" y="456" width="404" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="844" y="456" width="404" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.45)" stroke-width="1"/>
+        <rect x="852" y="462" width="48" height="14" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="876" y="472" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">CHUNK</text>
+        <text x="1046" y="488" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Markdown 结构感知分块</text>
+        <text x="1046" y="508" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">按标题层级 / 表格切分 + 图片占位符绑定</text>
+
+        <!-- KG_EXT -->
+        <rect x="844" y="568" width="404" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="844" y="568" width="404" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.45)" stroke-width="1"/>
+        <rect x="852" y="574" width="48" height="14" rx="2" fill="transparent" stroke="rgba(45,49,66,0.35)" stroke-width="0.8"/>
+        <text x="876" y="584" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">GRAPH</text>
+        <text x="1046" y="600" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">LLM 旅游实体与关系抽取器</text>
+        <text x="1046" y="620" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">实体归一化 + 图谱关系三元组抽取</text>
+
+        <!-- Zone 5: Five-Store Storage Nodes -->
+        <!-- MONGO -->
+        <rect x="64" y="776" width="228" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="776" width="228" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="72" y="782" width="48" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="96" y="792" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">DOC DB</text>
+        <text x="178" y="814" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MongoDB</text>
+        <text x="178" y="834" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">多轮会话记忆与消息引用快照</text>
+
+        <!-- MILVUS -->
+        <rect x="316" y="776" width="228" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="316" y="776" width="228" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="324" y="782" width="48" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="348" y="792" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">VECTOR</text>
+        <text x="430" y="814" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Milvus</text>
+        <text x="430" y="834" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">切片向量 + 标量权限 / 有效期</text>
+
+        <!-- NEO4J -->
+        <rect x="568" y="776" width="228" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="568" y="776" width="228" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="576" y="782" width="56" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="604" y="792" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">GRAPH DB</text>
+        <text x="682" y="814" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">Neo4j</text>
+        <text x="682" y="834" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">旅游实体与关系知识图谱</text>
+
+        <!-- MYSQL -->
+        <rect x="820" y="776" width="228" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="820" y="776" width="228" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="828" y="782" width="44" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="850" y="792" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">RDBMS</text>
+        <text x="934" y="814" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MySQL</text>
+        <text x="934" y="834" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">账号 / 元数据 / 版本 / 字典 / 反馈</text>
+
+        <!-- MINIO -->
+        <rect x="1072" y="776" width="228" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="1072" y="776" width="228" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="1080" y="782" width="48" height="14" rx="2" fill="transparent" stroke="rgba(79,93,117,0.45)" stroke-width="0.8"/>
+        <text x="1104" y="792" fill="#4f5d75" font-size="8" font-weight="500" font-family="'Geist Mono', 'Consolas', 'Microsoft YaHei', monospace" text-anchor="middle" letter-spacing="0.06em">OBJECT</text>
+        <text x="1186" y="814" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">MinIO</text>
+        <text x="1186" y="834" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif" text-anchor="middle">原始文档与提取的内嵌图片</text>
+
+        <!-- ==================== LEGEND STRIP ==================== -->
+        <line x1="44" y1="896" x2="1316" y2="896" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <text x="44" y="924" fill="#5a6580" font-size="11" font-weight="600" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">图例</text>
+
+        <!-- Legend item 1: Focal -->
+        <rect x="92" y="912" width="16" height="14" rx="3" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <text x="116" y="924" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">核心服务 / 混合检索</text>
+
+        <!-- Legend item 2: Security -->
+        <rect x="256" y="912" width="16" height="14" rx="3" fill="rgba(191,69,32,0.04)" stroke="rgba(191,69,32,0.50)" stroke-width="1" stroke-dasharray="3,2"/>
+        <text x="280" y="924" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">鉴权与安全边界</text>
+
+        <!-- Legend item 3: Backend -->
+        <rect x="396" y="912" width="16" height="14" rx="3" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="420" y="924" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">业务编排与适配</text>
+
+        <!-- Legend item 4: Store -->
+        <rect x="536" y="912" width="16" height="14" rx="3" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="560" y="924" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">五库协同存储</text>
+
+        <!-- Legend item 5: Headline flow -->
+        <line x1="664" y1="919" x2="696" y2="919" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="706" y="924" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">主问答链路</text>
+
+        <!-- Legend item 6: External MCP -->
+        <line x1="796" y1="919" x2="828" y2="919" stroke="#2e5aa8" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+        <text x="838" y="924" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">条件触发 MCP 联网</text>
+
+        <!-- Legend item 7: Async -->
+        <line x1="972" y1="919" x2="1004" y2="919" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="1014" y="924" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">异步入库投递</text>
+
+        <!-- Legend item 8: Data access -->
+        <line x1="1120" y1="919" x2="1152" y2="919" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="1162" y="924" fill="#4f5d75" font-size="11" font-family="'Geist', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', sans-serif">同步读写调用</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
