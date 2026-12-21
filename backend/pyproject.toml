@@ -57,7 +57,12 @@ where = ["."]
 include = ["app*"]
 
 [tool.pytest.ini_options]
+# Windows 工作区可能禁止写入 pytest 缓存，离线测试默认不使用磁盘缓存。
+addopts = "-p no:cacheprovider"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# 从仓库根目录调用 pytest 时，将 backend 加入 app 包的导入路径。
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]
