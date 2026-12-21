@@ -75,18 +75,18 @@
   <text x="720" y="256" class="layer-title">统一转标准 Markdown 与图片归档层（app/ingestion/converter.py · image_processor.py）</text>
 
   <rect x="36" y="268" width="308" height="138" rx="6" class="card-box" />
-  <text x="52" y="290" class="card-title">.docx / .txt 转换（MarkItDown）</text>
-  <text x="52" y="313" class="card-text">• MarkItDown + python-docx / mammoth</text>
-  <text x="52" y="334" class="card-text">• convert_image 回调抽取 word/media</text>
-  <text x="52" y="355" class="card-text">• 图片直传 MinIO，严禁 MD 残留 Base64</text>
-  <text x="52" y="376" class="card-text">• .txt 规范换行并保持中文章节结构</text>
+  <text x="52" y="290" class="card-title">.docx / .txt 提交前准备</text>
+  <text x="52" y="313" class="card-text">• DOCX 校验后直接提交 MinerU</text>
+  <text x="52" y="334" class="card-text">• 校验 DOCX 容器与正文 XML</text>
+  <text x="52" y="355" class="card-text">• TXT 保留段落并封装为临时 DOCX</text>
+  <text x="52" y="376" class="card-text">• 原始 TXT 归档至 MinIO</text>
 
   <rect x="360" y="268" width="424" height="138" rx="6" class="card-box" />
-  <text x="376" y="290" class="card-title">.pdf 云端 MinerU API v4（PyMuPDF4LLM 自动降级）</text>
+  <text x="376" y="290" class="card-title">PDF / DOCX / TXT 云端 MinerU API v4</text>
   <text x="376" y="313" class="card-text">• ① /api/v4/file-urls/batch 预签名 PUT 上传(无 Auth 头防 403)</text>
   <text x="376" y="334" class="card-text">• ② 轮询 /extract-results/batch/{id} → 下载解压 ZIP 提 MD+图</text>
-  <text x="376" y="355" class="card-text">• ③ 零本地显存/内存占用；去重过滤页眉页脚小 Logo</text>
-  <text x="376" y="376" class="card-text">• 降级：无 Token / 超时 / 异常 / internal 内部文档 → PyMuPDF4LLM</text>
+  <text x="376" y="355" class="card-text">• ③ 去重并归档图片，标准 Markdown 写入图片占位符</text>
+  <text x="376" y="376" class="card-text">• 解析最终失败：文件格式不对，上传失败</text>
 
   <rect x="800" y="268" width="262" height="138" rx="6" class="card-box" />
   <text x="816" y="290" class="card-title">.md 规范化器</text>
@@ -131,7 +131,7 @@
 
   <rect x="508" y="588" width="896" height="80" rx="6" class="card-white" />
   <text x="524" y="610" class="card-title">并行路 B：LLM 旅游图谱抽取与 Neo4j 写入（kg_extractor.py + graph_writer.py · 统一以 is_enabled=False 预写）</text>
-  <text x="524" y="632" class="card-text">• 合并 1500~2500 字窗口调用 LLM_KG_MODEL 抽 6 类实体 / 5 类关系 → 对齐 dict_destination 别名生成确定性 uid</text>
+  <text x="524" y="632" class="card-text">• LLM_KG_MODEL 抽取景区、相关地名与具名特产美食 → 按地点字典归一化并校验关系端点</text>
   <text x="524" y="652" class="card-text">• 零 APOC 静态分组 UNWIND MERGE 写入 Neo4j，关系绑定 doc_id / version / visibility / category / destination_path / 有效期</text>
 
   <!-- Block Arrow 3 -> 4 -->
@@ -196,7 +196,7 @@
 
   <rect x="588" y="954" width="262" height="80" rx="6" class="card-white" />
   <text x="719" y="976" class="card-title-c">Neo4j 5.x</text>
-  <text x="719" y="996" class="card-text-c">6 类实体节点 · 5 类关系边</text>
+  <text x="719" y="996" class="card-text-c">景区地名与特产美食</text>
   <text x="719" y="1015" class="card-text-c">按被删边端点候选集清孤立点</text>
 
   <rect x="864" y="954" width="262" height="80" rx="6" class="card-white" />

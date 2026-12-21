@@ -13,7 +13,7 @@
 | 异步任务 | Celery 5 + Redis + Celery Beat（强制拆分 `ingest_queue` 与 `maintenance_queue`） |
 | 五库存储 | MySQL 8.0（业务/元数据）、**Milvus 2.5+**（稠密向量 + 原生 BM25 `chinese` 中文分词 + 标量过滤）、Neo4j 5.x（图谱）、MongoDB 7.x（会话记忆/引用快照）、MinIO（原文件/标准 MD/图片） |
 | 前端 | pnpm Monorepo：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Axios；`apps/b-admin` 用 Element Plus + ECharts，`apps/c-web` 用 Vant 4，`packages/shared` 放共享组件与类型；**不引入 TailwindCSS** |
-| 文档转 MD（V1） | `MarkItDown`（docx/txt）+ `python-docx`/`mammoth` 图片回调直传 + **云端 `MinerU` API v4**（pdf 主路径，零本地显存/内存占用，`PyMuPDF4LLM` 自动兜底与内部保密文档本地回退），保留 `DocumentConverter` 抽象接口（不打包重型本地模型进基础镜像） |
+| 文档转 MD（V1） | **云端 `MinerU` API v4**（PDF、DOCX 直接解析，TXT 封装成临时 DOCX 后提交），已有 Markdown 直接规范化，保留 `DocumentConverter` 抽象接口。格式校验或解析最终失败时，B 端显示「文件格式不对，上传失败」 |
 | 部署 | Docker Compose（五库 + Redis + 应用；业务与 Milvus 共用同一 MinIO 实例、独立 Bucket，均配 `mem_limit` 与 `healthcheck`） |
 
 ## 2. 不可违背的 5 条红线
@@ -52,7 +52,8 @@
 
 ### 红线 5：防幻觉、非阻塞自校验与来源严格区分
 - 知识库问答仅依据检索上下文作答；Reranker 最高分低于 `RERANK_THRESHOLD` 时判定为未命中，绝不将低相关片段强行喂给 LLM 编造答案。
-- 联网搜索默认开启（`web_search_enabled=true`），遵循「知识库优先 → 未命中/强实时再联网」；回答必须清晰区分 `[掌柜知识库]` 与 `[联网搜索]` 来源。
+- 联网搜索默认开启（`web_search_enabled=true`）。知识库优先，未命中、强实时或旅游路线规划问题调用联网搜索补充。路线补充遵守联网开关；回答须区分 `[掌柜知识库]` 与 `[联网搜索]` 来源。
+- 图谱仅抽取景区、景点及相关地名、具名特产与地方食物。关系限地名之间的地理关系及地点对具名美食的推荐或特产关联。行程顺序、换乘和耗时由有来源的线路资料支持。
 - **严禁全量阻塞式全文校验破坏 `TTFT ≤ 2.5s` 目标**：高置信 KB 命中（`top_score >= SELF_CHECK_SKIP_THRESHOLD`）直接流式并跳过同步自校验；中低置信 KB 或联网回答同样直接流式推送，流式结束后尾随轻量校验，若不通过**不覆写已流式输出的正文**，仅在 `done` 事件返回 `self_check_passed: false` 与 `verification_warning` 提示条，由用户自主点击「基于来源重新核对」（`strict_verify: true`）。
 
 ## 3. 工程目录结构（与 `docs/specs/00` 严格一致）

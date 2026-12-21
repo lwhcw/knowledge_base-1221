@@ -1,4 +1,4 @@
-"""M03 首次上传与预览 DTO，导出文档表单、上传响应、详情、图片与切片模型。"""
+"""M03 文档管理 DTO，导出文档表单、上传响应、版本、详情、图片与切片模型。"""
 
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints
 Category = Literal["traffic", "scenic", "route", "food", "hotel"]
 Visibility = Literal["public", "internal"]
 ParseStatus = Literal["pending", "processing", "ready", "failed"]
+VersionStatus = Literal["pending", "processing", "active", "archived", "failed"]
 Tag = Annotated[str, StringConstraints(max_length=32)]
 
 
@@ -57,7 +58,7 @@ class DocumentDetailResp(BaseModel):
     valid_to: date | None
     current_version: int
     latest_version: int
-    latest_version_status: Literal["pending", "processing", "active", "archived", "failed"]
+    latest_version_status: VersionStatus
     parse_status: ParseStatus
     is_enabled: bool
     effective_status: Literal["active", "scheduled", "expired", "disabled"]
@@ -76,6 +77,21 @@ class DocumentDetailResp(BaseModel):
     md_object_key: str | None
     created_by_name: str | None
     created_at: datetime
+
+
+class DocumentVersionItem(BaseModel):
+    """返回版本流水状态、资产统计，以及上传时的任务 ID 和同内容提示。"""
+
+    version: int
+    file_name: str
+    status: VersionStatus
+    chunk_count: int = 0
+    entity_count: int = 0
+    image_count: int = 0
+    error_msg: str | None = None
+    created_at: datetime
+    task_id: str | None = None
+    warning: str | None = None
 
 
 class DocumentMarkdownResp(BaseModel):

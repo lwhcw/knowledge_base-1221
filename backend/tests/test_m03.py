@@ -1,6 +1,8 @@
-"""M03 首次上传回归，覆盖 B 端权限、校验错误及关键表单字段。"""
+"""M03 首次上传与版本替换回归，覆盖 B 端权限、校验和派发时序。"""
 
+from contextlib import asynccontextmanager
 from datetime import date, datetime
+from hashlib import sha256
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -142,3 +144,71 @@ def test_document_previews_require_b_authentication(phase1_api, suffix):
     response = client.get(f"{_PATH}/10{suffix}")
     assert response.status_code == 401
     assert response.json()["code"] == 40101
+
+
+@pytest.mark.parametrize(
+    "role, in_progress, expected",
+    [
+        ("staff", None, 403),
+        ("editor", 2, 409),
+        ("editor", None, 200),
+    ],
+)
+def test_version_upload_keeps_old_version_live(
+    phase1_api, monkeypatch, role, in_progress, expected
+):
+    """替换入口限制角色和并发，成功时仅提交新流水并在提交后派发。"""
+    client, db, _ = phase1_api
+    headers = _auth(db, role)
+    raw = b"# Ticket\n100 yuan"
+    doc = SimpleNamespace(is_deleted=0, current_version=1, parse_status="ready")
+    db.get.side_effect = [db.get.return_value, doc]
+    db.scalar.side_effect = [
+        in_progress,
+        2,
+        SimpleNamespace(version=1, status="active", file_hash=sha256(raw).hexdigest()),
+    ]
+
+    @asynccontextmanager
+    async def lock(doc_id):
+        """以固定测试文档模拟获得文档互斥锁。"""
+        assert doc_id == 12
+        yield
+
+    async def refresh(record, *, attribute_names):
+        """模拟数据库填写新版本的创建时间。"""
+        assert attribute_names == ["created_at"]
+        record.created_at = datetime(2026, 12, 21, 9, 0)
+
+    def publish(*args, **kwargs):
+        """确认任务消费前已经提交待处理版本。"""
+        db.commit.assert_awaited_once()
+        return SimpleNamespace(id="queued-replacement")
+
+    db.refresh.side_effect = refresh
+    put = AsyncMock()
+    enqueue = Mock(side_effect=publish)
+    monkeypatch.setattr(document_service, "put_object_bytes", put)
+    monkeypatch.setattr(document_service, "doc_distributed_lock", lock)
+    monkeypatch.setattr(document_service.ingest_document_task, "apply_async", enqueue)
+    response = client.post(
+        f"{_PATH}/12/versions",
+        headers=headers,
+        data={"remark": "票价更新"},
+        files={"file": ("门票.MD", raw)},
+    )
+    assert response.status_code == expected
+    assert vars(doc) == {"is_deleted": 0, "current_version": 1, "parse_status": "ready"}
+    if expected != 200:
+        assert response.json()["code"] == (40302 if role == "staff" else 40902)
+        put.assert_not_awaited()
+        enqueue.assert_not_called()
+        return
+    payload = response.json()
+    assert payload["data"]["version"] == 3  # 上一最高版本可以是失败流水，版本号不可复用。
+    assert payload["data"]["task_id"] == "queued-replacement"
+    assert payload["data"]["warning"] == "文件内容与当前版本一致"
+    record, audit = (call.args[0] for call in db.add.call_args_list)
+    assert record.minio_object_key == "12/v3/门票.md" and record.status == "pending"
+    assert audit.action == "doc_replace" and audit.detail["remark"] == "票价更新"
+    enqueue.assert_called_once_with((12, 3, True, payload["trace_id"]), queue="ingest_queue")

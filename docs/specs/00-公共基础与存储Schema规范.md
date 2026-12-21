@@ -211,18 +211,16 @@ RERANK_THRESHOLD=0.35
 RERANK_FALLBACK_DENSE_THRESHOLD=0.60 # D5：Reranker 异常降级时主路稠密余弦命中门槛（禁止写死 0.50）
 SELF_CHECK_SKIP_THRESHOLD=0.75       # 高置信度跳过同步自校验阈值
 
-# 文档转换与分块（PDF 默认云端 MinerU API v4，零本地内存占用；未配 Token 或异常自动降级 PyMuPDF4LLM）
-PDF_PARSER=mineru                    # mineru | pymupdf4llm | docling
+# 文档转换与分块（PDF、DOCX、TXT 统一使用云端 MinerU API v4）
 MINERU_API_BASE_URL=https://mineru.net/api/v4
-MINERU_API_TOKEN=
-MINERU_MODEL_VERSION=vlm             # vlm | pipeline | hybrid
+MINERU_API_TOKEN=                    # 云端解析必填
+MINERU_MODEL_VERSION=vlm             # vlm | pipeline
 MINERU_IS_OCR=true                   # 兼容扫描件 PDF
 MINERU_ENABLE_TABLE=true             # 开启表格识别
 MINERU_ENABLE_FORMULA=false          # 旅游文档关闭公式识别，防误转 LaTeX
 MINERU_LANGUAGE=ch                   # ch | en | auto
 MINERU_POLL_INTERVAL_SECONDS=3
 MINERU_TIMEOUT_SECONDS=180
-MINERU_ALLOW_INTERNAL=false          # false 时 internal 内部文档强制走本地 pymupdf4llm
 INGEST_CHUNK_SIZE=700                # 单切片目标字符数（500~800）
 INGEST_CHUNK_OVERLAP=100             # 相邻切片重叠字符数（80~120）
 INGEST_MAX_TABLE_CHARS=3000          # 单表格切片上限（超出按行拆分并重复表头）
@@ -405,7 +403,7 @@ CREATE TABLE sys_audit_log (
 > **Collection 元数据校验**：在 Collection `description` 写入 `embed_model=BAAI/bge-m3;version=v1.0;dim=1024;sparse=milvus_bm25_zh`，后端启动时校验与 `.env` 一致，不一致则拒绝启动并告警。
 
 ### 4.3 Neo4j 5.x 约束与隔离规范
-- **节点标签**：`:Destination`、`:ScenicSpot`、`:Hotel`、`:Food`、`:Transport`、`:Route`（统一附加公共基标签 `:TravelEntity` 便于索引）。
+- **节点标签**：`:Destination`（与景区或特产有关的具名地名）、`:ScenicSpot`（具名景区或景点）、`:Food`（具名特产或地方食物）。统一附加 `:TravelEntity`，并以 `label` 属性记录业务标签。
 - **唯一约束与索引**：
   ```cypher
   CREATE CONSTRAINT entity_uid IF NOT EXISTS FOR (e:TravelEntity) REQUIRE e.uid IS UNIQUE;
@@ -413,17 +411,21 @@ CREATE TABLE sys_audit_log (
   CREATE INDEX entity_dest_idx IF NOT EXISTS FOR (e:TravelEntity) ON (e.destination_path);
   ```
   - `uid` 规范：`{label_lower}:{normalized_name}:{destination_city}`（实体归一化后生成）。
-- **关系类型**：`LOCATED_IN`、`NEAR_BY`、`CONNECTS_TO`、`INCLUDES`、`RECOMMENDS`。
+- **关系类型与端点**：`LOCATED_IN`、`NEAR_BY` 的两端均为地点（`Destination` 或 `ScenicSpot`）；`RECOMMENDS` 从地点指向 `Food`，表达资料明确说明的地方特产或推荐美食。线路、交通方式、酒店和商户不作为图谱实体。
 - **关系必填属性**：`doc_id` (int)、`version` (int)、`visibility` (`public`/`internal`)、`category` (string)、`destination_path` (string)、`valid_from_ts` (int)、`valid_to_ts` (int)、`is_enabled` (bool)、`desc` (string)、`doc_title` (string)。
 - **查询强制过滤模板（逐跳检查每条边）**：
   ```cypher
-  WHERE ALL(r IN relationships(p) WHERE
+  WHERE ALL(n IN nodes(p) WHERE n.label IN ['Destination', 'ScenicSpot', 'Food'])
+  AND ALL(r IN relationships(p) WHERE
     r.visibility IN $access_scope
     AND r.is_enabled = true
     AND r.valid_from_ts <= $now_ts
     AND r.valid_to_ts >= $now_ts
     AND ($category IS NULL OR r.category = $category)
     AND ($dest_prefix IS NULL OR r.destination_path = $dest_prefix OR r.destination_path STARTS WITH ($dest_prefix + '/'))
+    AND startNode(r).label IN ['Destination', 'ScenicSpot']
+    AND ((type(r) IN ['LOCATED_IN', 'NEAR_BY'] AND endNode(r).label IN ['Destination', 'ScenicSpot'])
+      OR (type(r) = 'RECOMMENDS' AND endNode(r).label = 'Food'))
   )
   ```
 

@@ -1,4 +1,4 @@
-"""M03 文档管理首版路由，导出 B 端单文件上传、详情、Markdown、切片与图片预览。"""
+"""M03 文档管理路由，导出 B 端单文件上传、版本替换与详情预览。"""
 
 import json
 from datetime import date
@@ -20,6 +20,7 @@ from app.schemas.document import (
     DocumentMarkdownResp,
     DocumentUploadMeta,
     DocumentUploadResp,
+    DocumentVersionItem,
     Visibility,
 )
 from app.services.document_service import DocumentService
@@ -67,6 +68,27 @@ async def upload_document(
         ) from None
     return ok(
         await DocumentService(db).upload_single(file, meta, ctx.user_id, ctx.ip, ctx.trace_id)
+    )
+
+
+@router.post("/{doc_id}/versions", response_model=ApiResponse[DocumentVersionItem])
+async def upload_document_version(
+    doc_id: DocumentId,
+    db: Db,
+    ctx: Writer,
+    file: Annotated[UploadFile, File()],
+    remark: Annotated[str | None, Form(max_length=500)] = None,
+):
+    """由 admin/editor 上传替换文件，返回待处理版本，旧版继续服务至 Worker 提交。"""
+    return ok(
+        await DocumentService(db).upload_new_version(
+            doc_id,
+            file,
+            remark,
+            ctx.user_id,
+            ctx.ip,
+            ctx.trace_id,
+        )
     )
 
 

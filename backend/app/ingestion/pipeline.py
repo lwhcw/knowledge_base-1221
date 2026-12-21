@@ -1,8 +1,10 @@
-"""M04 首次入库编排，导出 IngestPipeline 与文档锁占用异常。"""
+"""M04 首次入库与原子切版，导出 IngestPipeline、IngestSummary 与文档锁占用异常。"""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from loguru import logger
 from redis.exceptions import LockError, RedisError
@@ -36,7 +38,7 @@ class DocumentLockBusy(Exception):
 
 @dataclass(frozen=True)
 class IngestSummary:
-    """首次入库交付状态，Worker 以该对象生成任务结果。"""
+    """记录本次入库交付状态与资产数量，供 Worker 返回任务结果。"""
 
     status: str
     chunk_count: int = 0
@@ -76,7 +78,7 @@ async def _document_lock(doc_id: int):
 
 
 class IngestPipeline:
-    """在文档锁内完成首版索引写入，并按 MySQL 提交边界恢复任务。"""
+    """在文档锁内准备索引、提交当前版本，并从已提交状态恢复收尾。"""
 
     def __init__(self, vector: VectorWriter, graph: GraphWriter, extractor: KGExtractor) -> None:
         """复用注入的索引写入器和抽取器供单个 Worker 任务使用。"""
@@ -88,48 +90,74 @@ class IngestPipeline:
         self.images = ImageProcessor(self.sessions)
 
     async def run(
-        self, doc_id: int, version: int, is_replace: bool, *, last_attempt: bool
+        self,
+        doc_id: int,
+        version: int,
+        is_replace: bool,
+        *,
+        last_attempt: bool,
+        enqueue_cleanup: Callable[[int, int], Awaitable[None]],
     ) -> IngestSummary:
-        """执行首版入库；提交前按失败类型回滚，提交后只重试缓存失效。"""
-        if is_replace or version != 1:
-            raise UnsupportedFileFormatError("当前任务仅支持首次入库")
+        """写入目标版本；失败时按 MySQL 提交状态回收暂存或交由 Worker 重试收尾。"""
         async with _document_lock(doc_id) as lock:
             async with self.sessions.begin() as db:
                 document, record = await self._load(db, doc_id, version)
-                if (
-                    not document
-                    or document.is_deleted
-                    or not record
-                    or record.status in {"archived", "failed"}
-                ):
+                if not document or document.is_deleted or not record or record.status == "failed":
                     return IngestSummary("skipped")
-                active = record.status == "active"
-                if not active:
-                    document.parse_status = record.status = "processing"
+                current_version = document.current_version
+                committed = (
+                    record.status == "active"
+                    and current_version == version
+                    or is_replace
+                    and record.status == "archived"
+                    and current_version > version
+                )
+                if not committed:
+                    if record.status not in {"pending", "processing"} or (
+                        version <= current_version if is_replace else version != current_version
+                    ):
+                        return IngestSummary("skipped")
+                    record.status = "processing"
+                    if not is_replace:
+                        document.parse_status = "processing"
                 summary = IngestSummary(
                     "ready", record.chunk_count, record.entity_count, record.image_count
                 )
-            if active:
-                await self._bump_epoch()
-                return summary
-            try:
-                summary = await self._stage_and_activate(document, record, lock)
-            except (Exception, asyncio.CancelledError) as error:
-                # COMMIT 可能已成功但响应丢失，先读回权威状态再决定是否可以回收索引。
-                if await lock.owned():
-                    terminal = not isinstance(error, asyncio.CancelledError) and (
-                        last_attempt or isinstance(error, TERMINAL_ERRORS)
-                    )
-                    await self._rollback_staging(doc_id, version, error, terminal)
-                raise
+            if not committed:
+                try:
+                    summary = await self._stage_and_activate(document, record, lock)
+                except (Exception, asyncio.CancelledError) as error:
+                    # COMMIT 的响应可能丢失。补偿必须从独立事务确认目标仍处于 processing。
+                    if await lock.owned():
+                        terminal = not isinstance(error, asyncio.CancelledError) and (
+                            last_attempt or isinstance(error, TERMINAL_ERRORS)
+                        )
+                        await self._rollback_staging(doc_id, version, error, terminal)
+                    raise
+            # 重入可能重复 INCR 和派发。两步均可重放，也不会重新解析已提交的版本。
             await self._bump_epoch()
+            if is_replace:
+                async with self.sessions() as db:
+                    old_version = await db.scalar(
+                        select(KbDocumentVersion.version)
+                        .where(
+                            KbDocumentVersion.doc_id == doc_id,
+                            KbDocumentVersion.version < version,
+                            KbDocumentVersion.status == "archived",
+                        )
+                        .order_by(KbDocumentVersion.version.desc())
+                        .limit(1)
+                    )
+                if old_version is not None:
+                    await self.vector.set_version_enabled(doc_id, old_version, False)
+                    await self.graph.set_version_enabled(doc_id, old_version, False)
+                    await enqueue_cleanup(doc_id, old_version)
             return summary
 
     @staticmethod
-    async def _load(db, doc_id: int, version: int):
-        """用固定锁定顺序读取并锁住文档与版本，避免和上传失败补偿抢写。"""
-        document = await db.get(KbDocument, doc_id, with_for_update=True)
-        record = await db.scalar(
+    async def _locked_version(db, doc_id: int, version: int) -> KbDocumentVersion | None:
+        """锁定指定版本流水，调用方先取得文档行锁以保持锁顺序。"""
+        return await db.scalar(
             select(KbDocumentVersion)
             .where(
                 KbDocumentVersion.doc_id == doc_id,
@@ -137,12 +165,18 @@ class IngestPipeline:
             )
             .with_for_update()
         )
+
+    @staticmethod
+    async def _load(db, doc_id: int, version: int):
+        """依次锁住文档与版本，避免和上传失败补偿抢写。"""
+        document = await db.get(KbDocument, doc_id, with_for_update=True)
+        record = await IngestPipeline._locked_version(db, doc_id, version)
         return document, record
 
     async def _stage_and_activate(
         self, document: KbDocument, record: KbDocumentVersion, lock
     ) -> IngestSummary:
-        """重建首版资产，准备索引可读后用同一事务提交文档和版本状态。"""
+        """重建目标版本资产，准备索引可读后用同一事务提交主表与版本状态。"""
         doc_id, version = document.id, record.version
         await self.vector.delete_by_version(doc_id, version)
         await self.graph.delete_by_version(doc_id, version)
@@ -153,9 +187,8 @@ class IngestPipeline:
         )
         if len(raw) > MAX_FILE_BYTES:
             raise CorruptedFileError("归档原文件超过 50MB")
-        markdown = await asyncio.to_thread(
-            DocumentConverter.convert_to_markdown, raw, document.file_ext
-        )
+        file_ext = PurePosixPath(record.minio_object_key).suffix[1:].lower()
+        markdown = await asyncio.to_thread(DocumentConverter.convert_to_markdown, raw, file_ext)
         markdown, image_count = await self.images.process_markdown(
             markdown, doc_id, version, document.visibility
         )
@@ -184,20 +217,27 @@ class IngestPipeline:
             if (
                 not current
                 or current.is_deleted
-                or current.current_version != version
+                or current.current_version != document.current_version
                 or not target
                 or target.status != "processing"
             ):
-                raise RuntimeError("首版入库期间文档状态已变化")
+                raise RuntimeError("入库期间文档状态已变化")
+            previous = None
+            if current.current_version != version:
+                previous = await self._locked_version(db, doc_id, current.current_version)
+                if not previous or previous.status not in {"active", "failed"}:
+                    raise RuntimeError("当前版本状态无法支持切换")
             if not await lock.owned():
                 raise LockError("入库已失去文档锁")
             if current.is_enabled:
                 if await self.vector.set_version_enabled(doc_id, version, True) != len(chunks):
-                    raise RuntimeError("Milvus 未确认首版所有切片可读")
+                    raise RuntimeError("Milvus 未确认新版所有切片已启用")
                 if await self.graph.set_version_enabled(doc_id, version, True) != edge_count:
-                    raise RuntimeError("Neo4j 未确认首版所有关系可读")
-            if not await lock.owned():
-                raise LockError("提交前已失去文档锁")
+                    raise RuntimeError("Neo4j 未确认新版所有关系可读")
+            if not await self.vector.is_version_readable(
+                doc_id, version, bool(current.is_enabled), len(chunks)
+            ):
+                raise RuntimeError("Milvus 未确认新版所有切片可读")
             # 图片清单和文档同时生效，M07 连管理预览签名也无法访问仍在暂存的图片。
             if image_count:
                 activated = await db.execute(
@@ -210,11 +250,15 @@ class IngestPipeline:
                     .values(is_deleted=0, visibility=current.visibility)
                 )
                 if activated.rowcount != image_count:
-                    raise RuntimeError("未确认所有首版图片已归档")
+                    raise RuntimeError("未确认所有新版图片已归档")
             # MySQL 提交是唯一生效点，M05 只认 current_version 和 ready。
+            if previous and previous.status == "active":
+                previous.status = "archived"
             current.current_version = version
             current.minio_object_key = target.minio_object_key
             current.md_object_key = target.md_object_key = md_key
+            current.file_ext, current.file_size = file_ext, len(raw)
+            current.updated_by = target.created_by
             current.parse_status, target.status = "ready", "active"
             current.error_msg = target.error_msg = None
             target.chunk_count, target.entity_count, target.image_count = (
@@ -222,6 +266,10 @@ class IngestPipeline:
                 len(kg.entities),
                 image_count,
             )
+            # 各行仍被 MySQL 锁住，此处确认 Redis 令牌后才允许事务提交。
+            await db.flush()
+            if not await lock.owned():
+                raise LockError("提交前已失去文档锁")
         return IngestSummary("ready", len(chunks), len(kg.entities), image_count)
 
     async def _rollback_staging(
@@ -237,13 +285,13 @@ class IngestPipeline:
                     await writer.delete_by_version(doc_id, version)
                 except Exception as cleanup_error:  # noqa: BLE001 - 尽力清理各索引并保留原入库异常
                     logger.bind(doc_id=doc_id, error_type=type(cleanup_error).__name__).error(
-                        "首版入库索引回收未确认"
+                        "暂存索引回收未确认"
                     )
             try:
                 await self.images.discard_staged(db, doc_id, version)
             except Exception as cleanup_error:  # noqa: BLE001 - 图片仍处于不可访问状态，保留清单供重试
                 logger.bind(doc_id=doc_id, error_type=type(cleanup_error).__name__).error(
-                    "首版入库暂存图片回收未确认"
+                    "暂存图片回收未确认"
                 )
             if terminal:
                 message = (
@@ -251,8 +299,12 @@ class IngestPipeline:
                     if isinstance(error, TERMINAL_ERRORS)
                     else f"入库依赖异常（{type(error).__name__}）"
                 )
-                document.parse_status = record.status = "failed"
-                document.error_msg = record.error_msg = message
+                record.status = "failed"
+                record.error_msg = message
+                # 替换失败只登记在新版流水，在线旧版继续保持 ready。
+                if document.current_version == version:
+                    document.parse_status = "failed"
+                    document.error_msg = message
 
     @staticmethod
     async def _bump_epoch() -> None:

@@ -144,12 +144,28 @@ class VectorWriter:
             iterator.close()
         return count
 
-    async def delete_by_version(self, doc_id: int, version: int) -> None:
+    @staticmethod
+    async def delete_by_version(doc_id: int, version: int) -> None:
         """只删除指定文档版本的残留切片，以便重建同一组确定性主键。"""
         client = await asyncio.to_thread(get_milvus_client)
         await asyncio.to_thread(
             client.delete,
-            self.settings.MILVUS_COLLECTION,
+            get_settings().MILVUS_COLLECTION,
             filter=f"doc_id == {doc_id:d} and version == {version:d}",
             timeout=30,
         )
+
+    async def is_version_readable(
+        self, doc_id: int, version: int, enabled: bool, expected_count: int
+    ) -> bool:
+        """从强一致读取确认目标版本按预期启停状态拿到完整切片。"""
+        client = await asyncio.to_thread(get_milvus_client)
+        rows = await asyncio.to_thread(
+            client.query,
+            self.settings.MILVUS_COLLECTION,
+            filter=f"doc_id == {doc_id:d} and version == {version:d} and is_enabled == {str(enabled).lower()}",
+            output_fields=["count(*)"],
+            consistency_level="Strong",
+            timeout=30,
+        )
+        return rows == [{"count(*)": expected_count}]

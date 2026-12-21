@@ -91,7 +91,7 @@
   <text x="366" y="341" class="mini-text">寒暄词表快路径</text>
   <text x="366" y="358" class="mini-text">或 light LLM JSON 分类</text>
   <text x="366" y="375" class="mini-text">chitchat / travel_qa</text>
-  <text x="366" y="391" class="mini-text">/ realtime + need_rewrite</text>
+  <text x="366" y="391" class="mini-text">/ realtime · 识别路线补充</text>
   <line x1="456" y1="351" x2="478" y2="351" class="flow-line" />
 
   <rect x="480" y="302" width="176" height="98" rx="5" class="mini-box" />
@@ -128,7 +128,7 @@
   <!-- Connector between Top Row and Bottom Row -->
   <line x1="720" y1="414" x2="720" y2="444" class="flow-line" />
   <rect x="470" y="418" width="500" height="20" rx="4" fill="#eaf6ff" stroke="#1e293b" stroke-width="1" />
-  <text x="720" y="432" class="route-label">RealtimeCheck 条件路由（知识库优先 → 未命中 / 强实时再联网）</text>
+  <text x="720" y="432" class="route-label">RealtimeCheck 条件路由（未命中、强实时或路线规划时联网补充）</text>
 
   <!-- Sub-container 2: 下排分支 -->
   <rect x="36" y="446" width="1368" height="212" rx="6" class="card-box" />
@@ -151,7 +151,7 @@
   <rect x="728" y="480" width="322" height="114" rx="5" class="card-white" />
   <text x="889" y="500" class="mini-title">分支 C：中低置信 / 联网（WebSearch）</text>
   <text x="742" y="520" class="card-text">• 默认开 Bocha MCP(10s超时/C端5次分限流)</text>
-  <text x="742" y="539" class="card-text">• GenerateKB(0.35~0.75) 或 GenerateWeb</text>
+  <text x="742" y="539" class="card-text">• 路线题即使命中知识库也搜索路线证据</text>
   <text x="742" y="558" class="card-text">• 流式结束后尾随轻量 SelfCheck 核验</text>
   <text x="742" y="577" class="card-text">• 不通过不覆写正文，done 附警示条/重核</text>
 
@@ -159,7 +159,7 @@
   <text x="1227" y="500" class="mini-title">分支 D：未命中拒答（RefuseGuide）</text>
   <text x="1080" y="520" class="card-text">• web_search_enabled=false 未命中/强实时</text>
   <text x="1080" y="539" class="card-text">• 或联网搜索失败 / 无结果 / 触发限流</text>
-  <text x="1080" y="558" class="card-text">• 诚实拒答模板，引导开启「联网搜索」</text>
+  <text x="1080" y="558" class="card-text">• 路线无法确认时说明缺口，引导联网</text>
   <text x="1080" y="577" class="card-text">• source_type="none" → Persist</text>
 
   <!-- Persist bar -->

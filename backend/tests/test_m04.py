@@ -1,4 +1,4 @@
-"""M04 首次 Markdown 入库回归，覆盖图片归档、分块、向量与重试状态保护。"""
+"""M04 Markdown 入库回归，覆盖图片、分块、向量、图谱白名单与重试状态。"""
 
 from base64 import b64encode
 from io import BytesIO
@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import pytest
 from PIL import Image
 
-from app.ingestion import image_processor, pipeline, vector_writer
+from app.ingestion import graph_writer, image_processor, pipeline, vector_writer
 from app.ingestion.chunker import IMAGE_PLACEHOLDER_RE, MAX_CHUNK_BYTES, MarkdownChunker
 from app.ingestion.converter import (
     CorruptedFileError,
@@ -17,7 +17,9 @@ from app.ingestion.converter import (
     UnsupportedFileFormatError,
 )
 from app.ingestion.image_processor import ImageProcessor
+from app.ingestion.kg_extractor import KGExtractionResult, KGExtractor
 from app.ingestion.vector_writer import DocIndexMeta, VectorWriter
+from app.models.dictionary import DictDestination
 from app.providers.base import UpstreamModelError
 
 
@@ -134,6 +136,104 @@ async def test_vector_writer_stages_disabled_and_omits_sparse_vector(monkeypatch
     client.insert.assert_not_called()
 
 
+async def test_graph_extraction_filters_routes_and_preserves_place_and_food():
+    """同批模型输出含线路和酒店时，仍保留具名景区、地名和特产关系。"""
+    entities = [
+        ("大理市", "Destination"),
+        ("大理古城", "ScenicSpot"),
+        ("大理乳扇", "Food"),
+        ("古城酒店", "Hotel"),
+        ("三日游", "Route"),
+        ("当地小吃", "Food"),
+    ]
+    returned = {
+        "entities": [{"name": name, "type": label} for name, label in entities],
+        "relations": [
+            {
+                "source": source,
+                "source_type": source_type,
+                "target": target,
+                "target_type": target_type,
+                "relation": kind,
+                "desc": desc,
+            }
+            for (source, source_type), (target, target_type), kind, desc in [
+                (entities[1], entities[0], "LOCATED_IN", "大理古城位于大理市"),
+                (entities[0], entities[2], "RECOMMENDS", "大理乳扇是当地特产"),
+                (entities[1], entities[3], "NEAR_BY", "酒店靠近古城"),
+                (entities[4], entities[1], "INCLUDES", "三日游包含古城"),
+                (entities[1], entities[0], "CONNECTS_TO", "线路连接古城和大理"),
+                (entities[2], entities[0], "NEAR_BY", "错误端点组合"),
+                (entities[0], entities[5], "RECOMMENDS", "只有泛称，没有具体食物"),
+                (entities[0], ("鲜花饼", "Food"), "RECOMMENDS", "缺少定义的食物端点"),
+            ]
+        ],
+    }
+    model = AsyncMock()
+    model.ainvoke_json.return_value = returned
+    destination = DictDestination(id=1, name="大理", path="/云南/大理", aliases=["大理市"])
+    chunks = MarkdownChunker().chunk("# 大理\n古城位于大理市，大理乳扇是当地特产。", 1, 1, "大理")
+    kg = await KGExtractor(model).extract_and_normalize(chunks, destination.path, [destination])
+    city = "destination:大理:大理"
+    scenic = "scenicspot:大理古城:大理"
+    food = "food:大理乳扇:大理"
+    assert set(kg.entities) == {city, scenic, food}
+    assert set(kg.relations) == {(scenic, city, "LOCATED_IN"), (city, food, "RECOMMENDS")}
+    model.ainvoke_json.assert_awaited_once()
+
+
+async def test_graph_writer_requires_allowed_endpoints_from_this_extraction(monkeypatch):
+    """写入层拒绝旧标签、缺端点和倒向特产关系，保留版本及权限属性。"""
+
+    def entity(uid, label):
+        """构建 Neo4j 需要的最小节点字段。"""
+        return {
+            "uid": uid,
+            "name": uid,
+            "label": label,
+            "destination_path": "/云南/大理",
+            "destination_city": "大理",
+        }
+
+    kg = KGExtractionResult(
+        entities={
+            "scenic": entity("scenic", "ScenicSpot"),
+            "food": entity("food", "Food"),
+            "hotel": entity("hotel", "Hotel"),
+        },
+        relations={
+            ("scenic", "food", "RECOMMENDS"): "景区推荐特产",
+            ("food", "scenic", "RECOMMENDS"): "反向关系",
+            ("scenic", "hotel", "NEAR_BY"): "旧标签",
+            ("scenic", "missing", "NEAR_BY"): "端点来自旧版",
+        },
+    )
+    neo = MagicMock()
+    session = neo.session.return_value.__aenter__.return_value
+    tx = MagicMock()
+    session.begin_transaction = AsyncMock()
+    session.begin_transaction.return_value.__aenter__.return_value = tx
+    tx.run = AsyncMock()
+    tx.run.return_value.consume = AsyncMock()
+    tx.run.return_value.single = AsyncMock(return_value={"written": 1})
+    tx.commit = AsyncMock()
+    monkeypatch.setattr(graph_writer, "get_neo4j_driver", lambda: neo)
+
+    meta = DocIndexMeta(1, 2, "internal", "scenic", "/云南/大理", 0, 9999999999, "标题")
+    assert await graph_writer.GraphWriter().upsert_kg(kg, meta, False) == 1
+    writes = tx.run.await_args_list
+    assert len(writes) == 3
+    assert [item.kwargs["rows"][0]["label"] for item in writes[:2]] == ["ScenicSpot", "Food"]
+    assert writes[2].kwargs["rows"] == [
+        {"src_uid": "scenic", "dst_uid": "food", "desc": "景区推荐特产"}
+    ]
+    assert (
+        writes[2].kwargs["version"],
+        writes[2].kwargs["visibility"],
+        writes[2].kwargs["enabled"],
+    ) == (2, "internal", False)
+
+
 @pytest.mark.parametrize("already_active", [False, True])
 @pytest.mark.asyncio
 async def test_ingest_cleanup_respects_committed_state(monkeypatch, already_active):
@@ -145,7 +245,7 @@ async def test_ingest_cleanup_respects_committed_state(monkeypatch, already_acti
     discard = AsyncMock()
     monkeypatch.setattr(ingest.images, "discard_staged", discard)
     document = SimpleNamespace(
-        parse_status="ready" if already_active else "processing", error_msg=None
+        current_version=1, parse_status="ready" if already_active else "processing", error_msg=None
     )
     version = SimpleNamespace(status="active" if already_active else "processing", error_msg=None)
     monkeypatch.setattr(ingest, "_load", AsyncMock(return_value=(document, version)))

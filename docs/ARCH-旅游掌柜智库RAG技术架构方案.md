@@ -4,7 +4,7 @@
 
 本方案面向“旅游掌柜智库”V1 需求，采用**自研轻量全栈架构（Python FastAPI + Vue 3/React 前后端分离）**与**五库协同存储矩阵（Milvus + Neo4j + MinIO + MongoDB + MySQL）**，重点解决以下五大核心工程问题：
 
-1. **双路混合检索（Vector + GraphRAG）**：利用 Milvus 稠密/稀疏混合检索解决语义与关键词匹配，结合 Neo4j 旅游知识图谱解决跨品类多跳关联（如“景点 ↔ 周边美食 ↔ 交通方式 ↔ 酒店”）。
+1. **双路混合检索（Vector + GraphRAG）**：Milvus 提供语义与关键词召回，Neo4j 补充景区、相关地名和具名特产美食的关联。旅游路线由 MCP 联网搜索补充。
 2. **全链路 B/C 权限与时效强隔离**：`visibility`（`public`/`internal`）与有效期（`valid_from`/`valid_to`）贯穿 MySQL、Milvus 标量过滤、Neo4j Cypher 查询与 MinIO 图片鉴权代理，杜绝越权泄露。
 3. **意图路由与 MCP 联网搜索可控集成**：前置意图分流支持自然闲聊；前台「联网搜索开关」**默认开启**以提升体验，按「知识库优先 + 兜底/强实时自动触发」策略经标准 MCP Client 调用外部搜索工具；用户手动关闭开关时切换为纯本地知识库防幻觉模式。
 4. **开发云端 → 生产本地无缝迁移**：通过统一模型适配层（LLM / Reranker / Embedding）解耦模型供应商，且开发与生产复用同一本地 Embedding 模型，避免上线全量重索引。
@@ -30,7 +30,7 @@
 | **对象存储** | **MinIO** | 存储原始上传文件与解析提取的内嵌图片 |
 | **文档数据库** | **MongoDB 7.x** | 存储结构灵活的多轮会话记忆、消息流与引用快照 |
 | **关系数据库** | **MySQL 8.0** | 存储用户、权限、文档元数据、版本记录、目的地字典与反馈处理台账 |
-| **文档统一转 MD** | V1 默认 `MarkItDown`（docx/txt）+ `python-docx`（图片抽取）+ `PyMuPDF4LLM`（pdf）；预留 `Docling`/`MinerU` 可选扩展接口 | V1 镜像轻量易部署，保留标题层级、表格与内嵌图片位置 |
+| **文档统一转 MD** | 云端 MinerU API v4 解析 PDF、DOCX 和封装后的 TXT，已有 Markdown 直接规范化 | 云端负责解析与 OCR，保存标题层级、表格与内嵌图片 |
 | **MCP 集成** | 官方 Python `mcp` SDK（Streamable HTTP / Stdio Client），开发期默认锁定 **博查 Bocha MCP** | 标准化对接任意 MCP 联网搜索 Server，保持可插拔 |
 
 ---
@@ -70,12 +70,12 @@
 
 ### 4.3 Neo4j（轻量旅游知识图谱）
 - **核心节点标签（Node Labels）**：
-  - `:Destination`（目的地）、`:ScenicSpot`（景点）、`:Hotel`（酒店）、`:Food`（美食/餐厅）、`:Transport`（交通枢纽/线路）、`:Route`（旅游线路）
+  - `:Destination`（与景区或特产有关的具名地名）、`:ScenicSpot`（具名景区或景点）、`:Food`（具名特产或地方食物）。
 - **核心关系类型（Relationships）**：
-  - `LOCATED_IN`（位于）、`NEAR_BY`（周边/相邻）、`CONNECTS_TO`（交通可达）、`INCLUDES`（线路包含景点/酒店/美食）、`RECOMMENDS`（推荐搭配）
+  - `LOCATED_IN`（地点所属）、`NEAR_BY`（地点邻近）、`RECOMMENDS`（地点推荐或关联具名特产美食）。
 - **权限隔离与版本级联关键设计**：
   - 为防止不同文档共用同一实体（如“大理古城”既出现在公开攻略，也出现在内部报价单）导致**权限泄露或删文档误删实体**，所有**关系（Relationship）**以及实体上的**来源属性**均绑定来源文档信息：
-    - 每条关系携带属性：`doc_id`, `version`, `visibility`（`public`/`internal`）, `valid_from_ts`, `valid_to_ts`, `is_enabled`, `desc`（关系描述，如“步行约10分钟可达”）。
+    - 每条关系携带属性：`doc_id`, `version`, `visibility`（`public`/`internal`）, `valid_from_ts`, `valid_to_ts`, `is_enabled`, `desc`（关系描述，如“大理乳扇是当地特产”）。
     - 每个实体节点维护 `public_doc_ids` 与 `internal_doc_ids` 列表属性（或通过 `(:Entity)-[:MENTIONED_IN]->(:Document {doc_id, visibility, valid_from_ts, valid_to_ts, is_enabled})` 关联）。
   - **C 端 Cypher 查询强制约束**：仅遍历满足 `r.visibility = 'public' AND r.is_enabled = true AND r.valid_from_ts <= $now AND r.valid_to_ts >= $now` 的边与对应公开节点。
   - **版本替换/删除级联**：精准 `MATCH ()-[r {doc_id: $doc_id, version: $old_ver}]-() DELETE r`，并清理不再被任何有效文档引用的孤立节点。
@@ -101,9 +101,9 @@
 ### 5.1 文档统一转 Markdown、图片提取与图谱构建流水线
 1. **统一转换为标准 Markdown（Canonical Markdown）与图片抽取**：
    - 所有上传的 `.docx` / `.pdf` / `.txt` / `.md` 均通过统一文档转换层归一化为**标准 Markdown**（并归档至 MinIO `kb-parsed-md`，后续调整分块策略时可直接复用标准 MD，无需重复解析原文件）：
-     - `.docx`：使用 `MarkItDown` 转换为标准 Markdown，配合 `python-docx` / `mammoth` 图片回调直接提取内嵌图片流上传 MinIO（避免生成巨大 base64 字符串），在对应位置写入统一图片标记 `![caption]({{IMG:img_uuid}})`。
-     - `.pdf`：V1 默认采用轻量级 `PyMuPDF4LLM` 按阅读顺序转标准 Markdown，还原标题层级与表格并提取内嵌图片；通过 `DocumentConverter` 抽象接口预留 `Docling` / `MinerU` 作为可选高级 PDF 引擎（不打包入 V1 基础镜像）。
-     - `.md` / `.txt`：`.txt` 规范化段落与标题层级后转为 `.md`；`.md` 保留原有结构，并将其中引用的本地/外链图片转存至 MinIO 替换为统一 `{{IMG:img_uuid}}` 标记。
+     - `.pdf` / `.docx`：通过 `DocumentConverter` 调用云端 MinerU API v4，从结果中提取 Markdown 和图片。图片存入私有 MinIO 并替换为 `![caption]({{IMG:img_uuid}})`。
+     - `.txt`：按文本段落封装为临时 DOCX，再提交 MinerU 解析。历史归档保存原始 TXT。
+     - `.md`：保留原有结构，规范化编码和换行符，归档内联图片并保留外链地址。
 2. **基于 Markdown 的结构感知分块（Chunking）**：
    - 统一使用 `MarkdownHeaderTextSplitter` 思路，优先按 `# / ## / ###` 标题树切分并记录完整面包屑路径写入 `section_title`（如 `大理古城 > 特色美食 > 推荐餐厅`）；超长章节辅以递归字符分块（推荐 500–800 字符，重叠 80–120 字符），**严格保持 Markdown 表格与代码块完整不截断**。
    - 正则解析每个 chunk 中的 `{{IMG:...}}` 占位符，将关联的 `image_key` 列表写入 Milvus `image_keys` 元数据。

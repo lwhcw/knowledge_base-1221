@@ -1,10 +1,15 @@
-"""M04 Neo4j 图谱写入，导出 GraphWriter 供入库流水线操作版本关系。"""
+"""M04 景区地名和特产美食图谱写入，导出 GraphWriter 供入库与清理操作版本关系。"""
 
 from dataclasses import asdict
 from time import time
 
 from app.db.neo4j import get_neo4j_driver
-from app.ingestion.kg_extractor import ENTITY_TYPES, RELATION_TYPES, KGExtractionResult
+from app.ingestion.kg_extractor import (
+    ENTITY_TYPES,
+    RELATION_TYPES,
+    KGExtractionResult,
+    is_allowed_relation,
+)
 from app.ingestion.vector_writer import DocIndexMeta
 
 
@@ -34,10 +39,17 @@ class GraphWriter:
                     await result.consume()
             count = 0
             for kind in RELATION_TYPES:
+                # 复核本次抽取的两端，防止输入遗漏端点时匹配到历史共享节点。
                 rows = [
                     {"src_uid": s, "dst_uid": t, "desc": desc}
                     for (s, t, rel), desc in kg.relations.items()
                     if rel == kind
+                    and s != t
+                    and is_allowed_relation(
+                        kind,
+                        kg.entities.get(s, {}).get("label", ""),
+                        kg.entities.get(t, {}).get("label", ""),
+                    )
                 ]
                 if rows:
                     result = await tx.run(
@@ -55,9 +67,10 @@ class GraphWriter:
                         enabled=initial_enabled,
                         **asdict(meta),
                     )
-                    count += (await result.single(strict=True))["written"]
-            if count != len(kg.relations):
-                raise RuntimeError("Neo4j 未确认整批关系写入")
+                    written = (await result.single(strict=True))["written"]
+                    if written != len(rows):
+                        raise RuntimeError("Neo4j 未确认整批关系写入")
+                    count += written
             await tx.commit()
         return count
 
