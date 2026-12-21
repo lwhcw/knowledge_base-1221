@@ -69,6 +69,7 @@ class QAState(TypedDict, total=False):
     history_messages: list[dict[str, str]]
 
     # 意图与改写
+    _routed: bool
     intent: Literal["chitchat", "travel_qa", "realtime"]
     needs_route_search: bool
     need_rewrite: bool

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import shlex
 from contextlib import asynccontextmanager, suppress
 from time import monotonic, perf_counter
@@ -34,10 +35,57 @@ def _arguments(provider: str, query: str, top_k: int, freshness: str) -> dict:
     return {"query": query, "top_k": top_k, "freshness": freshness}
 
 
+def _parse_kv_text_blocks(text: str) -> list[dict]:
+    """解析博查 MCP 等服务端返回的纯文本键值块（`Title: ...\nURL: ...\nDescription: ...`）。"""
+    rows: list[dict] = []
+    # 按空行或连续 Title: 分段提取多条搜索结果
+    blocks = re.split(r"\n\s*\n|(?=^Title:\s)", text.strip(), flags=re.MULTILINE)
+    for block in blocks:
+        block = block.strip()
+        if not block:
+            continue
+        item: dict[str, str] = {}
+        current_key: str | None = None
+        for line in block.splitlines():
+            m = re.match(r"^(Title|URL|Link|Description|Summary|Snippet|Published\s*date|Site\s*name)\s*:\s*(.*)$", line.strip(), re.IGNORECASE)
+            if m:
+                raw_key = m.group(1).lower().replace(" ", "_")
+                val = m.group(2).strip()
+                key_map = {
+                    "title": "title",
+                    "url": "url",
+                    "link": "url",
+                    "description": "snippet",
+                    "summary": "snippet",
+                    "snippet": "snippet",
+                    "published_date": "published_at",
+                    "site_name": "site_name",
+                }
+                mapped = key_map.get(raw_key)
+                if mapped:
+                    item[mapped] = val
+                    current_key = mapped
+            elif current_key == "snippet" and line.strip():
+                item["snippet"] = (item.get("snippet", "") + " " + line.strip()).strip()
+        if item.get("url") and (item.get("snippet") or item.get("title")):
+            item.setdefault("snippet", item.get("title", ""))
+            rows.append(item)
+    return rows
+
+
 def _rows(payload):
-    """展开 MCP 结构化响应和 JSON 文本块，拒绝未识别的数据结构。"""
+    """展开 MCP 结构化响应、JSON 文本块或博查纯文本键值块，拒绝未识别的数据结构。"""
     if isinstance(payload, str):
-        return _rows(json.loads(payload))
+        text = payload.strip()
+        if not text:
+            return []
+        try:
+            return _rows(json.loads(text))
+        except json.JSONDecodeError:
+            parsed = _parse_kv_text_blocks(text)
+            if parsed:
+                return parsed
+            raise ValueError("MCP 搜索结果结构非法") from None
     if isinstance(payload, list):
         return [row for entry in payload for row in _rows(entry)]
     if isinstance(payload, dict):
@@ -174,6 +222,7 @@ class McpWebSearchTool(WebSearchTool):
             return []
         start = perf_counter()
         status = "error"
+        error_detail: str | None = None
         try:
             args = _arguments(self.settings.MCP_SEARCH_PROVIDER, query, top_k, freshness)
             result = await asyncio.wait_for(
@@ -183,16 +232,21 @@ class McpWebSearchTool(WebSearchTool):
             items = _normalize(result, top_k)
             status = "ok"
             return items
-        except Exception:
+        except Exception as exc:
+            error_detail = f"{type(exc).__name__}: {str(exc)[:300]}"
             raise WebSearchUnavailableError() from None
         finally:
-            logger.bind(
+            bound = logger.bind(
                 provider=self.settings.MCP_SEARCH_PROVIDER,
                 model=self.tool,
                 latency_ms=int((perf_counter() - start) * 1000),
                 status=status,
                 token_usage=None,
-            ).info("MCP 搜索调用")
+            )
+            if error_detail:
+                bound.warning("MCP 搜索调用失败: {}", error_detail)
+            else:
+                bound.info("MCP 搜索调用")
 
     async def health_check(self) -> bool:
         """验证配置的工具是否由 MCP 服务端注册。"""
