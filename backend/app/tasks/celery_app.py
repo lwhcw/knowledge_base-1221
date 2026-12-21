@@ -1,3 +1,14 @@
+"""Celery 5 异步任务应用实例与双队列隔离配置模块。
+
+所属模块：Phase 0 公共基础（异步任务与定时调度层）
+核心职责：
+    初始化全局 `celery_app` 实例，按技术栈与红线 3 要求强制拆分耗时入库队列
+    `ingest_queue` 与维护清理/巡检队列 `maintenance_queue`，并注册 Celery Beat
+    定时巡检计划（上海时区）。
+核心对外导出：
+    - celery_app: 全局 Celery 应用实例（供 Worker、Beat 与业务任务装饰器共享）
+"""
+
 from celery import Celery
 from celery.schedules import crontab
 from kombu import Queue
@@ -12,13 +23,16 @@ celery_app = Celery(
     backend=settings.CELERY_RESULT_BACKEND,
 )
 
-# 强制拆分 ingest_queue（耗时解析/向量化/图谱）与 maintenance_queue（清理/热同步/巡检）
+# 强制拆分 ingest_queue（耗时解析/向量化/图谱）与 maintenance_queue（清理/热同步/巡检），
+# 防止大文档批量解析占满 Worker 导致旧版清理、元数据热同步和定时巡检饥饿阻塞
 celery_app.conf.update(
+    # 业务有效期与每日巡检均以 Asia/Shanghai 为口径，关闭 UTC 避免跨零点日期偏移
     timezone="Asia/Shanghai",
     enable_utc=False,
     task_serializer="json",
     result_serializer="json",
     accept_content=["json"],
+    # 执行完成后再 ACK 且单次仅预取 1 条任务，防止 Worker 异常宕机丢失长耗时任务或造成负载倾斜
     task_acks_late=True,
     worker_prefetch_multiplier=1,
     task_default_queue="maintenance_queue",
@@ -34,11 +48,13 @@ celery_app.conf.update(
         "app.tasks.beat_tasks.*": {"queue": "maintenance_queue"},
     },
     beat_schedule={
+        # 每日凌晨 2:00 巡检临期与已过期文档，及时触发提醒与状态治理
         "daily-expiry-check": {
             "task": "app.tasks.beat_tasks.check_expiring_documents_task",
             "schedule": crontab(hour=2, minute=0),
             "options": {"queue": "maintenance_queue"},
         },
+        # 每 30 分钟回收超时卡死的 processing 任务，避免异常中断导致文档长期锁定
         "reap-stale-processing-tasks": {
             "task": "app.tasks.beat_tasks.reap_stale_processing_tasks",
             "schedule": crontab(minute="*/30"),

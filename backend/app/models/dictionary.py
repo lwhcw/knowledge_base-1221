@@ -1,3 +1,13 @@
+"""业务字典（目的地树与品类标签）ORM 模型模块。
+
+所属模块：Phase 0 公共基础（支撑 M02 业务字典与 M03/M05 筛选维度，对应 docs/specs/00 第 4.1 节）。
+核心职责：
+- 定义旅游业务五大固定品类枚举 `CATEGORY_ENUM`（交通、景点、线路、美食、酒店）。
+- 映射 MySQL `dict_destination`（三级目的地树）与 `dict_category_tag`（品类标签表）。
+核心对外导出：
+- `CATEGORY_ENUM`、`DictDestination`、`DictCategoryTag`
+"""
+
 from datetime import datetime
 
 from sqlalchemy import (
@@ -17,18 +27,28 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
+# 锁定旅游业务五大品类枚举，供字典表与文档表复用以保证 DDL 枚举值一致
 CATEGORY_ENUM = Enum("traffic", "scenic", "route", "food", "hotel", name="kb_category")
 
 
 class DictDestination(Base):
+    """目的地层级字典表 ORM 模型（`dict_destination`）。
+
+    支持 `province -> city -> scenic` 三级树结构；通过规范化 `path`（如 `/云南/大理/大理古城`）
+    支持前缀匹配检索，并通过 `aliases` 支撑图谱实体归一化与意图槽位识别。
+    """
+
     __tablename__ = "dict_destination"
     __table_args__ = (
+        # 使用持久化计算列 parent_id_norm 而非 parent_id 建唯一约束，
+        # 规避 MySQL 中多个顶级节点 parent_id=NULL 无法被唯一索引判重的并发重名问题
         UniqueConstraint("parent_id_norm", "name", name="uk_parent_norm_name"),
         Index("idx_path", "path"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     parent_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, comment="顶级为NULL")
+    # MySQL STORED 生成列：将顶级 NULL 归一化为 0，确保 (parent_id_norm, name) 唯一约束对根节点同样生效
     parent_id_norm: Mapped[int] = mapped_column(
         BigInteger,
         Computed("IFNULL(parent_id, 0)", persisted=True),
@@ -51,6 +71,11 @@ class DictDestination(Base):
 
 
 class DictCategoryTag(Base):
+    """业务品类标签字典表 ORM 模型（`dict_category_tag`）。
+
+    维护各固定品类下的可选业务标签，通过 `(category, tag_name)` 唯一约束防止重复录入。
+    """
+
     __tablename__ = "dict_category_tag"
     __table_args__ = (UniqueConstraint("category", "tag_name", name="uk_cat_tag"),)
 

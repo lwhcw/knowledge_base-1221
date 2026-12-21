@@ -1,3 +1,15 @@
+"""全局应用配置模块。
+
+所属模块：Phase 0 公共基础（对应 docs/specs/00 第 3 节环境变量规范）。
+核心职责：
+- 通过 pydantic-settings 统一从环境变量及 `.env` 文件加载应用、五库存储、模型适配层、
+  文档分块、MCP 联网搜索与限流参数，禁止在业务代码中硬编码端点、密钥或阈值。
+- 保证「开发云端 → 生产本地」仅通过修改配置即可零代码切换。
+核心对外导出：
+- `Settings`：强类型全局配置模型。
+- `get_settings()`：带进程级缓存的配置单例获取函数。
+"""
+
 from functools import lru_cache
 from typing import Literal
 
@@ -5,8 +17,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """全局应用配置，严格从环境变量 / .env 加载，禁止硬编码。"""
+    """全局应用配置模型。
 
+    所有运行期配置项均通过环境变量或 `.env` 文件注入，默认值仅用于本地开发兜底。
+    生产环境必须通过 `.env` 或容器环境变量覆盖密钥、连接串与模型凭证。
+    """
+
+    # 同时兼容 backend/.env 与 deploy/.env，extra="ignore" 避免共享 .env 中的前端/部署变量导致启动报错
     model_config = SettingsConfigDict(
         env_file=(".env", "../deploy/.env"),
         env_file_encoding="utf-8",
@@ -74,8 +91,11 @@ class Settings(BaseSettings):
     RERANK_BASE_URL: str = "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
     RERANK_API_KEY: str = ""
     RERANK_MODEL: str = "qwen3.7-text-rerank"
+    # Reranker 命中阈值：最高分低于该值时判定未命中，防止低相关片段喂给 LLM 产生幻觉（红线 5）
     RERANK_THRESHOLD: float = 0.35
+    # Reranker 不可用降级时，使用主路稠密余弦最高分判据替代硬编码固定命中分（D5）
     RERANK_FALLBACK_DENSE_THRESHOLD: float = 0.60
+    # 高置信命中直出阈值：达到该分值时跳过同步自校验，保障 TTFT <= 2.5s（红线 5）
     SELF_CHECK_SKIP_THRESHOLD: float = 0.75
 
     # ---------- 文档转换与分块 ----------
@@ -99,7 +119,14 @@ class Settings(BaseSettings):
 
     @property
     def expected_milvus_description(self) -> str:
-        """Milvus Collection description 契约，启动时强制校验一致。"""
+        """构造 Milvus Collection 描述契约字符串。
+
+        应用启动时必须比对现存 Collection 的 description 与该属性是否一致，
+        防止切换 Embedding 模型或维度后在未重建索引的情况下混写向量（红线 2）。
+
+        Returns:
+            形如 `embed_model=...;version=...;dim=...;sparse=milvus_bm25_zh` 的契约串。
+        """
         return (
             f"embed_model={self.EMBED_MODEL};"
             f"version={self.EMBED_VERSION};"
@@ -110,4 +137,12 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    """获取进程级缓存的全局配置单例。
+
+    使用 `lru_cache` 避免每次请求重复解析 `.env` 文件与环境变量；
+    测试中若需变更环境变量，应先调用 `get_settings.cache_clear()`。
+
+    Returns:
+        已初始化的 `Settings` 实例。
+    """
     return Settings()

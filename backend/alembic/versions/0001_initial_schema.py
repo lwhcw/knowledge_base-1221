@@ -1,4 +1,13 @@
-"""Initial 8-table MySQL schema (aligned with docs/specs/00 Section 4.1).
+"""MySQL 8.0 初始化迁移脚本：创建全部 8 张核心业务表与索引。
+
+所属模块：Phase 0 公共基础（MySQL Schema 初始化，严格对齐 `docs/specs/00` 第 4.1 节）
+核心职责：
+    创建系统用户（`sys_user`）、目的地树字典（`dict_destination`）、品类标签（`dict_category_tag`）、
+    知识文档主表（`kb_document`）、文档版本表（`kb_document_version`）、文档图片表（`kb_document_image`）、
+    问答反馈表（`qa_feedback`）与审计日志表（`sys_audit_log`），并提供对称回滚能力。
+核心对外导出：
+    - upgrade: 正向建表与建索引
+    - downgrade: 逆序删表回滚
 
 Revision ID: 0001_initial_schema
 Revises:
@@ -13,6 +22,7 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
+# 统一锁定 InnoDB 与 utf8mb4_0900_ai_ci，确保完整支持中文与 Emoji 存储及事务隔离
 MYSQL_TABLE_KWARGS = {
     "mysql_charset": "utf8mb4",
     "mysql_collate": "utf8mb4_0900_ai_ci",
@@ -21,6 +31,11 @@ MYSQL_TABLE_KWARGS = {
 
 
 def upgrade() -> None:
+    """正向执行初始 8 张业务表及配套唯一约束/复合索引的创建。
+
+    副作用:
+        在目标 MySQL 数据库中创建全部 Phase 0 公共基础表结构。
+    """
     op.create_table(
         "sys_user",
         sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
@@ -39,6 +54,7 @@ def upgrade() -> None:
         "dict_destination",
         sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
         sa.Column("parent_id", sa.BigInteger(), nullable=True, comment="顶级为NULL"),
+        # MySQL 唯一索引对 NULL 不判重，通过持久化计算列 IFNULL(parent_id, 0) 保障顶级目的地并发同名唯一性
         sa.Column(
             "parent_id_norm",
             sa.BigInteger(),
@@ -97,6 +113,7 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         **MYSQL_TABLE_KWARGS,
     )
+    # 覆盖 B 端文档筛选与检索前 MySQL 二次核验（红线 1 / P0-01/02）的高频组合条件
     op.create_index("idx_filter", "kb_document", ["is_deleted", "is_enabled", "visibility", "category", "destination_path"])
     op.create_index("idx_valid_to", "kb_document", ["valid_to"])
     op.create_index("idx_parse_status", "kb_document", ["parse_status"])
@@ -156,6 +173,7 @@ def upgrade() -> None:
         sa.Column("handled_at", sa.DateTime(), nullable=True),
         sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
+        # 同一条回答在单端仅允许保留一条最新反馈记录，防止重复提交污染负反馈统计
         sa.UniqueConstraint("message_id", "client_type", name="uk_msg_client"),
         **MYSQL_TABLE_KWARGS,
     )
@@ -178,6 +196,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """逆序删除初始迁移创建的全部 8 张业务表。
+
+    副作用:
+        彻底清理 MySQL 业务表及所有数据，仅用于开发/测试环境回滚。
+    """
     op.drop_table("sys_audit_log")
     op.drop_table("qa_feedback")
     op.drop_table("kb_document_image")

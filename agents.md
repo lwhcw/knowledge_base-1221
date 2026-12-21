@@ -90,6 +90,10 @@ knowledge_base-1221/
 
 ## 4. 编码与可观测性规范
 
+- **中文注释与作用说明（强制）**：所有新建与修改的代码文件（后端 `.py`、前端 `.ts`/`.vue`、部署脚本）必须遵守 `docs/specs/00` 第 1.1 节注释规范：
+  1. **文件头作用说明**：文件顶部写明本文件职责、所属模块（如 `Phase 0` / `M01`）及核心对外导出。
+  2. **类与函数 Docstring**：公共类、路由函数、服务方法、工具函数必须使用中文 Docstring 说明核心作用、关键参数、返回值与主要异常/副作用。
+  3. **关键逻辑行内注释**：涉及权限过滤红线、事务提交生效点、分布式锁、缓存失效、降级判据与资源释放处，必须写明设计意图（Why），禁止只写机械复述代码的废话注释。
 - **异步优先**：FastAPI 路由与数据库/HTTP 客户端统一使用 async（`aiomysql`、`motor`、`httpx.AsyncClient`）；耗时 CPU/IO 解析任务一律交 Celery `ingest_queue`，维护清理与定时巡检交 `maintenance_queue`。
 - **全链路追踪**：每次请求生成 `trace_id`，通过上下文变量注入 Loguru 结构化日志、API 响应、LangGraph 节点与 MongoDB `chat_messages`。
 - **清空会话不丢反馈证据**：M06 清空会话仅写 `cleared_at`，不物理删除 `chat_messages`；M08 反馈溯源详情忽略 `cleared_at` 与 `is_deleted`。
