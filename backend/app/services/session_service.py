@@ -38,6 +38,7 @@ from app.schemas.session import (
 )
 
 WITHDRAWN_CITATION_NOTICE = "来源资料已更新或下架"
+DEFAULT_SESSION_TITLE = "下一站去哪"
 _SHANGHAI = ZoneInfo("Asia/Shanghai")
 _MAX_WINDOW_TURNS = 6
 _MAX_WINDOW_TOKENS = 2000
@@ -115,7 +116,7 @@ class SessionService:
     def _to_session_resp(doc: dict[str, Any]) -> SessionItemResp:
         return SessionItemResp(
             session_id=doc["session_id"],
-            title=doc.get("title") or "新对话",
+            title=doc.get("title") or DEFAULT_SESSION_TITLE,
             default_destination_path=doc.get("default_destination_path"),
             default_category=doc.get("default_category"),
             message_count=int(doc.get("message_count", 0)),
@@ -150,7 +151,7 @@ class SessionService:
             "client_type": ctx.client_type,
             "visitor_id": ctx.visitor_id if ctx.client_type == "c_end" else None,
             "user_id": ctx.user_id if ctx.client_type == "b_end" else None,
-            "title": "新对话",
+            "title": DEFAULT_SESSION_TITLE,
             "default_destination_path": req.default_destination_path if req else None,
             "default_category": req.default_category if req else None,
             "message_count": 0,
@@ -261,7 +262,7 @@ class SessionService:
         assistant_time = _utcnow()
         await self.mongo.chat_sessions.update_one(
             {"session_id": session_id},
-            {"$set": {"cleared_at": now, "message_count": 0, "updated_at": now}},
+            {"$set": {"cleared_at": now, "message_count": 0, "title": DEFAULT_SESSION_TITLE, "updated_at": now}},
         )
 
     async def delete_session(self, session_id: str, ctx: RequestContext) -> None:
@@ -572,10 +573,11 @@ class SessionService:
         }
         await self.mongo.chat_messages.insert_many([user_msg, assistant_msg])
 
-        # 首轮自动使用截断后的用户首问作为标题（若标题仍为默认“新对话”）
-        auto_title = user_query.strip().replace("\n", " ")[:20] or "新对话"
+        # 首次对话自动取用户提问前 20 字作为会话标题（零额外模型开销）
+        cleaned_query = user_query.strip().replace("\n", " ")
+        auto_title = (cleaned_query[:20] + "…") if len(cleaned_query) > 20 else (cleaned_query or DEFAULT_SESSION_TITLE)
         await self.mongo.chat_sessions.update_one(
-            {"session_id": session_id, "title": "新对话"},
+            {"session_id": session_id, "title": {"$in": [DEFAULT_SESSION_TITLE, "新对话"]}},
             {"$set": {"title": auto_title}},
         )
         await self.mongo.chat_sessions.update_one(

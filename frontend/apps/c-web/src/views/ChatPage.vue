@@ -32,6 +32,7 @@ const store = useCChatStore()
 
 const season = getCurrentSeasonInfo()
 const fxEnabled = ref(true)
+const inputEl = ref<HTMLTextAreaElement | null>(null)
 const inputText = ref('')
 const messagesEl = ref<HTMLElement | null>(null)
 const userScrolledUp = ref(false)
@@ -49,13 +50,21 @@ const feedbackTargetMsg = ref<ChatMessage | null>(null)
 // 目的地级联选择值（路径数组）
 const destCascaderValue = ref<string[]>([])
 
-const quickPrompts = [
-  '🚗 成都东站坐高铁到九寨沟怎么换乘大巴？',
-  '🏔️ 大理洱海生态廊道骑行路线与必打卡点',
-  '🗺️ 九寨沟+黄龙 3天2晚经典行程怎么安排？',
-  '🍜 大理古城有哪些本地人推荐的特色美食？',
-  '🌤️ 今天大理天气怎么样，适合环湖骑行吗？',
+// 初始态展示的五大旅行品类标签（点击后选中对应品类并聚焦输入框，不硬编码虚构问题）
+const travelCategoryChips: ReadonlyArray<{ code: CategoryCode; icon: string; label: string; hint: string }> = [
+  { code: 'traffic', icon: '🚗', label: '交通出行', hint: '帮我查一下目的地的交通换乘和接驳攻略' },
+  { code: 'scenic', icon: '🏔️', label: '热门景点', hint: '推荐几个值得打卡的热门景点和门票贴士' },
+  { code: 'route', icon: '🗺️', label: '经典线路', hint: '帮我规划一条经典省心的游玩线路' },
+  { code: 'food', icon: '🍜', label: '特色美食', hint: '当地有哪些必吃的特色美食和口碑老店？' },
+  { code: 'hotel', icon: '🏨', label: '精选酒店', hint: '推荐位置方便、性价比高的住宿区域或酒店' },
 ]
+
+// 若用户已有有效历史会话，则优先展示最近 5 条真实历史会话作为快捷入口
+const recentHistorySessions = computed(() =>
+  store.sessions
+    .filter((s) => s.title && s.title !== '下一站去哪' && s.title !== '新对话')
+    .slice(0, 5)
+)
 
 const cascaderProps = {
   value: 'full_path',
@@ -67,7 +76,7 @@ const cascaderProps = {
 
 const activeSessionTitle = computed(() => {
   const s = store.sessions.find((x) => x.session_id === store.activeSessionId)
-  return s?.title || '新对话'
+  return s?.title && s.title !== '新对话' ? s.title : '下一站去哪'
 })
 
 function findDestLabel(nodes: DestinationNode[], fullPath: string): string {
@@ -126,6 +135,12 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
+function handleTravelTagClick(tag: { code: CategoryCode; hint: string }) {
+  store.selectedCategory = tag.code
+  inputText.value = tag.hint
+  nextTick(() => inputEl.value?.focus())
+}
+
 async function handleQuickAsk(text: string) {
   const cleaned = text.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '').trim()
   userScrolledUp.value = false
@@ -153,6 +168,7 @@ async function handleClearSession() {
       { type: 'warning', confirmButtonText: '确认清空', cancelButtonText: '取消' }
     )
     await store.clearActiveSession()
+    await store.loadSessions()
     ElMessage.success('已清空当前对话')
   } catch {
     // 取消
@@ -283,7 +299,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="c-sidebar-actions">
-          <el-button type="primary" class="c-new-btn" @click="handleNewSession">+ 新建对话</el-button>
+          <el-button type="primary" class="c-new-btn" @click="handleNewSession">+ 下一站去哪</el-button>
         </div>
 
         <div class="c-session-list">
@@ -297,7 +313,7 @@ onBeforeUnmount(() => {
             :class="{ active: s.session_id === store.activeSessionId }"
             @click="handleSelectSession(s.session_id)"
           >
-            <div class="c-session-title">{{ s.title || '新对话' }}</div>
+            <div class="c-session-title">{{ s.title || '下一站去哪' }}</div>
             <button
               type="button"
               class="c-session-del"
@@ -385,23 +401,40 @@ onBeforeUnmount(() => {
 
         <!-- 消息滚动区 -->
         <div ref="messagesEl" class="c-messages" @scroll="handleMessagesScroll">
-          <!-- 欢迎态 -->
+          <!-- 欢迎态：有历史会话时展示最近会话入口，初始态展示五大旅行品类标签 -->
           <div v-if="store.activeMessages.length === 0" class="c-welcome">
             <div class="c-welcome-avatar">🧭</div>
             <h2>你好，我是旅游掌柜</h2>
             <p>
               覆盖交通、景点、线路、美食、酒店五大品类。优先为你检索掌柜严选知识库，同时默认开启联网搜索补充最新实时动态。
             </p>
-            <div class="c-quick-chips">
-              <button
-                v-for="q in quickPrompts"
-                :key="q"
-                type="button"
-                class="c-quick-chip"
-                @click="handleQuickAsk(q)"
-              >
-                {{ q }}
-              </button>
+            <div v-if="recentHistorySessions.length > 0" class="c-welcome-section">
+              <div class="c-welcome-label">最近咨询过的旅程</div>
+              <div class="c-quick-chips">
+                <button
+                  v-for="s in recentHistorySessions"
+                  :key="s.session_id"
+                  type="button"
+                  class="c-quick-chip"
+                  @click="handleSelectSession(s.session_id)"
+                >
+                  🕘 {{ s.title }}
+                </button>
+              </div>
+            </div>
+            <div class="c-welcome-section">
+              <div class="c-welcome-label">按旅行品类快速开始</div>
+              <div class="c-quick-chips">
+                <button
+                  v-for="tag in travelCategoryChips"
+                  :key="tag.code"
+                  type="button"
+                  class="c-quick-chip"
+                  @click="handleTravelTagClick(tag)"
+                >
+                  {{ tag.icon }} {{ tag.label }}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -540,6 +573,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="c-input-box">
             <textarea
+              ref="inputEl"
               v-model="inputText"
               class="c-textarea"
               rows="2"

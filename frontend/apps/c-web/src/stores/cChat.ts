@@ -276,7 +276,7 @@ export const useCChatStore = defineStore('cChat', {
             aiMsg.stageText = ''
             this.streamStatus = 'idle'
             this.abortController = null
-            // 首轮结束后静默刷新会话标题
+            // 首轮结束后刷新会话列表，同步首次提问截取的前 20 字标题
             void this.loadSessions()
           },
           onError: (payload) => {

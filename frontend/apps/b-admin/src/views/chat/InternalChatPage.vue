@@ -193,7 +193,7 @@ onBeforeUnmount(() => store.stopStreaming())
           :class="{ active: s.session_id === store.activeSessionId }"
           @click="store.selectSession(s.session_id)"
         >
-          <span class="b-chat-sess-title">{{ s.title || '新对话' }}</span>
+          <span class="b-chat-sess-title">{{ s.title || '下一站去哪' }}</span>
           <button type="button" class="b-chat-sess-del" @click.stop="handleDelete(s.session_id)">×</button>
         </div>
       </div>
