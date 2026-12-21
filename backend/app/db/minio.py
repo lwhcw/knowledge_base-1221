@@ -116,3 +116,45 @@ async def read_object_bytes(bucket: str, key: str, limit: int) -> bytes:
 async def remove_object(bucket: str, key: str) -> None:
     """幂等删除指定私有桶中的对象，供上传补偿与版本资产清理。"""
     await asyncio.to_thread(get_minio_client().remove_object, bucket, key)
+
+
+async def remove_objects_by_prefix(bucket: str, prefix: str) -> int:
+    """递归列举并删除指定前缀下的全部对象，供文档软删除后的五库资产清理。
+
+    Args:
+        bucket: MinIO 私有桶名称。
+        prefix: 对象键前缀（如 `{doc_id}/`）。
+
+    Returns:
+        成功发起删除的对象数量。
+    """
+    def _delete_prefix() -> int:
+        client = get_minio_client()
+        removed = 0
+        for obj in client.list_objects(bucket, prefix=prefix, recursive=True):
+            client.remove_object(bucket, obj.object_name)
+            removed += 1
+        return removed
+
+    return await asyncio.to_thread(_delete_prefix)
+
+
+def iter_object_chunks(bucket: str, key: str, chunk_size: int = 65536):
+    """流式分块读取私有桶对象并在结束时强制释放底层连接，供文档下载接口使用。
+
+    Args:
+        bucket: MinIO 私有桶名称。
+        key: 对象完整键名。
+        chunk_size: 单次读取字节块大小，默认 64KB。
+
+    Yields:
+        按顺序读取的字节片段。
+    """
+    response = get_minio_client().get_object(bucket, key)
+    try:
+        while chunk := response.read(chunk_size):
+            yield chunk
+    finally:
+        # 无论客户端正常读完还是中途断开，都必须关闭并归还连接池防止泄漏
+        response.close()
+        response.release_conn()

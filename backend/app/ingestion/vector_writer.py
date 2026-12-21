@@ -155,6 +155,43 @@ class VectorWriter:
             timeout=30,
         )
 
+    @staticmethod
+    async def delete_by_doc(doc_id: int) -> None:
+        """删除指定文档所有版本的 Milvus 切片，供软删除级联清理调用。"""
+        client = await asyncio.to_thread(get_milvus_client)
+        await asyncio.to_thread(
+            client.delete,
+            get_settings().MILVUS_COLLECTION,
+            filter=f"doc_id == {doc_id:d}",
+            timeout=30,
+        )
+
+    async def set_doc_enabled(self, doc_id: int, enabled: bool) -> int:
+        """按文档 ID 批量更新全部版本的启停状态，供软删除时毫秒级退出检索。"""
+        def _update() -> int:
+            client = get_milvus_client()
+            collection = self.settings.MILVUS_COLLECTION
+            iterator = client.query_iterator(
+                collection,
+                batch_size=BATCH_SIZE,
+                filter=f"doc_id == {doc_id:d}",
+                output_fields=_FIELDS,
+                consistency_level="Strong",
+                timeout=10,
+            )
+            count = 0
+            try:
+                while rows := iterator.next():
+                    for row in rows:
+                        row["is_enabled"] = enabled
+                    result = client.upsert(collection, rows, timeout=10)
+                    count += result["upsert_count"]
+            finally:
+                iterator.close()
+            return count
+
+        return await asyncio.to_thread(_update)
+
     async def is_version_readable(
         self, doc_id: int, version: int, enabled: bool, expected_count: int
     ) -> bool:

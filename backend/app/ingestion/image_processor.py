@@ -37,6 +37,12 @@ _INLINE_IMAGE = re.compile(
     re.IGNORECASE,
 )
 _NEARBY_CAPTION = re.compile(r"^[ \t]*(?:图注|图片说明)[ \t]*[:：][ \t]*(.+)$", re.MULTILINE)
+_ZIP_IMAGE_LINK = re.compile(
+    r"(?<!\\)!\[(?P<alt>(?:\\[^\r\n]|[^\\\]\r\n]){0,1024})\]\([ \t]*"
+    r"(?P<angle><)?(?P<href>(?!https?://|data:|/?api/v1/|\{\{IMG:)[^\s<>()\"']+)(?(angle)>)[ \t]*"
+    r"(?:\"[^\"\r\n]*\"[ \t]*|'[^'\r\n]*'[ \t]*)?\)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -116,6 +122,56 @@ def _inspect_image(raw: RawImage) -> tuple[str, str] | None:
     return None if tiny else (mime, extension)
 
 
+def _sniff_image_mime(content: bytes) -> tuple[str, int, int] | None:
+    """从原始图片字节嗅探真实 MIME 与宽高，用于 ZIP 抽取图片的格式识别与页眉小图过滤。"""
+    if len(content) > _MAX_IMAGE_BYTES:
+        return None
+    try:
+        with Image.open(BytesIO(content), formats=list(_MIME_BY_FORMAT)) as image:
+            mime, _ = _MIME_BY_FORMAT[image.format]
+            width, height = image.width, image.height
+            image.verify()
+            return mime, width, height
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError, SyntaxError):
+        return None
+
+
+def _extract_zip_image_matches(
+    markdown: str, zip_images: dict[str, bytes]
+) -> tuple[list[re.Match[str]], list[RawImage | None]]:
+    """定位 Markdown 中指向 MinerU ZIP 内嵌图片的相对链接，并过滤重复页眉/页脚小 Logo。"""
+    matches: list[re.Match[str]] = []
+    candidates: list[tuple[re.Match[str], bytes | None, str]] = []
+    digest_counts: dict[bytes, int] = {}
+
+    for match in _ZIP_IMAGE_LINK.finditer(markdown):
+        href = match["href"].strip().lstrip("./")
+        raw_bytes = zip_images.get(href) or zip_images.get(href.split("/")[-1])
+        if raw_bytes is None:
+            continue
+        digest = sha256(raw_bytes).digest()
+        digest_counts[digest] = digest_counts.get(digest, 0) + 1
+        nearby = markdown[match.end() : match.end() + 256]
+        candidates.append((match, raw_bytes, _caption(match["alt"], nearby)))
+
+    raw_images: list[RawImage | None] = []
+    for match, raw_bytes, caption in candidates:
+        assert raw_bytes is not None
+        matches.append(match)
+        info = _sniff_image_mime(raw_bytes)
+        if info is None:
+            raw_images.append(None)
+            continue
+        mime, width, height = info
+        digest = sha256(raw_bytes).digest()
+        # M04 §4.1：同一小图标在多页重复出现（>3 次且 <200x200）视为页眉/页脚 Logo 直接丢弃
+        if digest_counts[digest] > 3 and width < 200 and height < 200:
+            raw_images.append(None)
+            continue
+        raw_images.append(RawImage(raw_bytes, mime, caption))
+    return matches, raw_images
+
+
 class ImageProcessor:
     """按文档版本保存私有图片并改写 Markdown，只在入库事务提交时开放代理访问。"""
 
@@ -130,11 +186,36 @@ class ImageProcessor:
         doc_id: int,
         version: int,
         visibility: str,
+        zip_images: dict[str, bytes] | None = None,
     ) -> tuple[str, int]:
-        """扫描 Base64 内联图片并原位改写，返回标准 Markdown 与去重后的图片数。"""
+        """扫描 ZIP 相对图片链接与 Base64 内联图片并原位改写，返回标准 Markdown 与去重后的图片数。"""
+        total_images = 0
+        if zip_images:
+            zip_matches, zip_raws = await asyncio.to_thread(
+                _extract_zip_image_matches, markdown, zip_images
+            )
+            if zip_matches:
+                valid_raws = [item for item in zip_raws if item is not None]
+                uploaded = (
+                    await self.extract_and_upload(valid_raws, doc_id, version, visibility)
+                    if valid_raws
+                    else []
+                )
+                by_hash = {image.digest: image.image_key for image in uploaded}
+                parts = []
+                start = 0
+                for match, raw in zip(zip_matches, zip_raws, strict=True):
+                    parts.append(markdown[start : match.start()])
+                    if raw is not None and (key := by_hash.get(sha256(raw.content).digest())):
+                        parts.append(f"![{raw.caption}]({{{{IMG:{key}}}}})")
+                    start = match.end()
+                parts.append(markdown[start:])
+                markdown = "".join(parts)
+                total_images += len(uploaded)
+
         matches, raw_images = await asyncio.to_thread(_inline_images, markdown)
         if not matches:
-            return markdown, 0
+            return markdown, total_images
 
         images = await self.extract_and_upload(raw_images, doc_id, version, visibility)
         by_hash = {image.digest: image.image_key for image in images}
@@ -149,7 +230,7 @@ class ImageProcessor:
         rewritten = "".join(parts)
         if _DATA_IMAGE.search(rewritten):
             raise CorruptedFileError("标准 Markdown 仍存在未转换的内嵌图片")
-        return rewritten, len(images)
+        return rewritten, total_images + len(images)
 
     async def extract_and_upload(
         self,

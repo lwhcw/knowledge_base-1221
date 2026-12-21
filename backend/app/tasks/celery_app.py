@@ -24,7 +24,7 @@ celery_app = Celery(
     "travel_kb",
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
-    include=["app.tasks.ingest_tasks"],
+    include=["app.tasks.ingest_tasks", "app.tasks.beat_tasks"],
 )
 
 
@@ -67,16 +67,16 @@ celery_app.conf.update(
         "app.tasks.beat_tasks.*": {"queue": "maintenance_queue"},
     },
     beat_schedule={
-        # 每日凌晨 2:00 巡检临期与已过期文档，及时触发提醒与状态治理
+        # 每日凌晨 00:05（Asia/Shanghai）巡检昨日新过期与临期文档，立即失效热点缓存
         "daily-expiry-check": {
-            "task": "app.tasks.beat_tasks.check_expiring_documents_task",
-            "schedule": crontab(hour=2, minute=0),
+            "task": "app.tasks.beat_tasks.check_expired_documents_task",
+            "schedule": crontab(hour=0, minute=5),
             "options": {"queue": "maintenance_queue"},
         },
-        # 每 30 分钟回收超时卡死的 processing 任务，避免异常中断导致文档长期锁定
+        # 每 15 分钟回收超时卡死的 processing 任务，避免异常中断导致文档长期锁定
         "reap-stale-processing-tasks": {
             "task": "app.tasks.beat_tasks.reap_stale_processing_tasks",
-            "schedule": crontab(minute="*/30"),
+            "schedule": crontab(minute="*/15"),
             "options": {"queue": "maintenance_queue"},
         },
     },

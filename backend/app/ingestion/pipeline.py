@@ -16,6 +16,7 @@ from app.db.mysql import get_session_factory
 from app.db.redis import get_redis
 from app.ingestion.chunker import MarkdownChunker
 from app.ingestion.converter import (
+    UPLOAD_FORMAT_ERROR_MSG,
     CorruptedFileError,
     DocumentConverter,
     EmptyContentError,
@@ -188,9 +189,21 @@ class IngestPipeline:
         if len(raw) > MAX_FILE_BYTES:
             raise CorruptedFileError("归档原文件超过 50MB")
         file_ext = PurePosixPath(record.minio_object_key).suffix[1:].lower()
-        markdown = await asyncio.to_thread(DocumentConverter.convert_to_markdown, raw, file_ext)
-        markdown, image_count = await self.images.process_markdown(
-            markdown, doc_id, version, document.visibility
+        converted = await asyncio.to_thread(
+            DocumentConverter.convert_with_assets, raw, file_ext, record.file_name
+        )
+        markdown, image_count = (
+            await self.images.process_markdown(
+                converted.markdown,
+                doc_id,
+                version,
+                document.visibility,
+                zip_images=converted.zip_images,
+            )
+            if converted.zip_images
+            else await self.images.process_markdown(
+                converted.markdown, doc_id, version, document.visibility
+            )
         )
         chunks = await asyncio.to_thread(
             MarkdownChunker().chunk, markdown, doc_id, version, document.title
@@ -294,11 +307,13 @@ class IngestPipeline:
                     "暂存图片回收未确认"
                 )
             if terminal:
-                message = (
-                    str(error)
-                    if isinstance(error, TERMINAL_ERRORS)
-                    else f"入库依赖异常（{type(error).__name__}）"
-                )
+                logger.bind(
+                    doc_id=doc_id,
+                    version=version,
+                    error_type=type(error).__name__,
+                ).error("文档入库最终失败: {}", error)
+                # 对齐 AGENTS.md 与 M03 §5.3：解析最终失败时向 B 端统一展示固定文案，真实原因留存任务日志
+                message = UPLOAD_FORMAT_ERROR_MSG
                 record.status = "failed"
                 record.error_msg = message
                 # 替换失败只登记在新版流水，在线旧版继续保持 ready。

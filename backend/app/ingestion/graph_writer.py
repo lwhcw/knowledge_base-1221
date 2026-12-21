@@ -104,3 +104,32 @@ class GraphWriter:
                 version=version,
             )
             await result.consume()
+
+    async def set_doc_enabled(self, doc_id: int, enabled: bool) -> int:
+        """按文档 ID 批量更新全部版本关系的启停状态，供软删除时快速退出检索。"""
+        async with get_neo4j_driver().session() as session:
+            result = await session.run(
+                """
+                MATCH (:TravelEntity)-[r {doc_id: $doc_id}]->(:TravelEntity)
+                SET r.is_enabled = $enabled RETURN count(r) AS written
+            """,
+                doc_id=doc_id,
+                enabled=enabled,
+            )
+            return (await result.single(strict=True))["written"]
+
+    async def delete_by_doc(self, doc_id: int) -> None:
+        """删除指定文档全部版本的关系，并仅对被删边端点候选集安全清理孤立节点。"""
+        async with get_neo4j_driver().session() as session:
+            result = await session.run(
+                """
+                MATCH (a:TravelEntity)-[r {doc_id: $doc_id}]->(b:TravelEntity)
+                DELETE r
+                WITH collect(DISTINCT a) + collect(DISTINCT b) AS candidates
+                UNWIND candidates AS node
+                WITH DISTINCT node WHERE NOT (node)--()
+                DELETE node
+            """,
+                doc_id=doc_id,
+            )
+            await result.consume()
