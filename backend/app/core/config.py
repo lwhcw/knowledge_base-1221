@@ -99,7 +99,19 @@ class Settings(BaseSettings):
     SELF_CHECK_SKIP_THRESHOLD: float = 0.75
 
     # ---------- 文档转换与分块 ----------
-    PDF_PARSER: Literal["pymupdf4llm", "docling", "mineru"] = "pymupdf4llm"
+    # V1 默认 PDF 走云端 MinerU API v4（零本地显存/内存占用），未配 Token 或云端异常自动降级 PyMuPDF4LLM
+    PDF_PARSER: Literal["mineru", "pymupdf4llm", "docling"] = "mineru"
+    MINERU_API_BASE_URL: str = "https://mineru.net/api/v4"
+    MINERU_API_TOKEN: str = ""
+    MINERU_MODEL_VERSION: str = "vlm"  # 支持 vlm / pipeline / hybrid 等官方模型版本
+    MINERU_IS_OCR: bool = True         # 开启 OCR 以兼容扫描版价目表/导览 PDF
+    MINERU_ENABLE_TABLE: bool = True   # 开启表格结构识别（门票/酒店/班车时刻表）
+    MINERU_ENABLE_FORMULA: bool = False  # 旅游资料默认关闭公式识别，防止符号被误转为 LaTeX
+    MINERU_LANGUAGE: str = "ch"        # 文档主语言（ch / en / auto）
+    MINERU_POLL_INTERVAL_SECONDS: int = 3
+    MINERU_TIMEOUT_SECONDS: int = 180
+    # 是否允许将 internal 内部文档 PDF 发往云端 MinerU（false 时内部文档强制走本地 PyMuPDF4LLM 不出内网）
+    MINERU_ALLOW_INTERNAL: bool = False
     INGEST_CHUNK_SIZE: int = 700
     INGEST_CHUNK_OVERLAP: int = 100
     INGEST_MAX_TABLE_CHARS: int = 3000

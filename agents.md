@@ -13,7 +13,7 @@
 | 异步任务 | Celery 5 + Redis + Celery Beat（强制拆分 `ingest_queue` 与 `maintenance_queue`） |
 | 五库存储 | MySQL 8.0（业务/元数据）、**Milvus 2.5+**（稠密向量 + 原生 BM25 `chinese` 中文分词 + 标量过滤）、Neo4j 5.x（图谱）、MongoDB 7.x（会话记忆/引用快照）、MinIO（原文件/标准 MD/图片） |
 | 前端 | pnpm Monorepo：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Axios；`apps/b-admin` 用 Element Plus + ECharts，`apps/c-web` 用 Vant 4，`packages/shared` 放共享组件与类型；**不引入 TailwindCSS** |
-| 文档转 MD（V1） | `MarkItDown`（docx/txt）+ `python-docx`/`mammoth` 图片回调直传 + `PyMuPDF4LLM`（pdf），保留 `DocumentConverter` 抽象接口以便后续扩展 Docling/MinerU（不打包进 V1 基础镜像） |
+| 文档转 MD（V1） | `MarkItDown`（docx/txt）+ `python-docx`/`mammoth` 图片回调直传 + **云端 `MinerU` API v4**（pdf 主路径，零本地显存/内存占用，`PyMuPDF4LLM` 自动兜底与内部保密文档本地回退），保留 `DocumentConverter` 抽象接口（不打包重型本地模型进基础镜像） |
 | 部署 | Docker Compose（五库 + Redis + 应用；业务与 Milvus 共用同一 MinIO 实例、独立 Bucket，均配 `mem_limit` 与 `healthcheck`） |
 
 ## 2. 不可违背的 5 条红线

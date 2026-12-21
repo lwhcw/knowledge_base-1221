@@ -211,8 +211,18 @@ RERANK_THRESHOLD=0.35
 RERANK_FALLBACK_DENSE_THRESHOLD=0.60 # D5：Reranker 异常降级时主路稠密余弦命中门槛（禁止写死 0.50）
 SELF_CHECK_SKIP_THRESHOLD=0.75       # 高置信度跳过同步自校验阈值
 
-# 文档转换与分块（V1 默认轻量方案）
-PDF_PARSER=pymupdf4llm               # pymupdf4llm | docling | mineru
+# 文档转换与分块（PDF 默认云端 MinerU API v4，零本地内存占用；未配 Token 或异常自动降级 PyMuPDF4LLM）
+PDF_PARSER=mineru                    # mineru | pymupdf4llm | docling
+MINERU_API_BASE_URL=https://mineru.net/api/v4
+MINERU_API_TOKEN=
+MINERU_MODEL_VERSION=vlm             # vlm | pipeline | hybrid
+MINERU_IS_OCR=true                   # 兼容扫描件 PDF
+MINERU_ENABLE_TABLE=true             # 开启表格识别
+MINERU_ENABLE_FORMULA=false          # 旅游文档关闭公式识别，防误转 LaTeX
+MINERU_LANGUAGE=ch                   # ch | en | auto
+MINERU_POLL_INTERVAL_SECONDS=3
+MINERU_TIMEOUT_SECONDS=180
+MINERU_ALLOW_INTERNAL=false          # false 时 internal 内部文档强制走本地 pymupdf4llm
 INGEST_CHUNK_SIZE=700                # 单切片目标字符数（500~800）
 INGEST_CHUNK_OVERLAP=100             # 相邻切片重叠字符数（80~120）
 INGEST_MAX_TABLE_CHARS=3000          # 单表格切片上限（超出按行拆分并重复表头）

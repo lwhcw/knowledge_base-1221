@@ -1,0 +1,220 @@
+# ==============================================================================
+# 旅游掌柜智库（RAG）云端存储部署：五库 + Redis（不含 api / worker / beat / nginx）
+#
+# 所属模块：Phase 0 基础设施
+# 作用：在一台云端服务器上按 docs/specs/00 第 4 节的五库结构部署存储，供本地后端远程接入测试。
+# 与本地 deploy/docker-compose.yml 的关系：存储部分的结构、镜像版本、mem_limit、healthcheck 保持一致，
+#   仅做云端必要的加固：
+#   1. Redis、MongoDB 启用鉴权（本地开发版未开）。
+#   2. 只映射后端需要的 6 个端口；MinIO 控制台、Neo4j 浏览器、Milvus 指标端口默认不对外。
+#   3. 全部容器开启日志轮转，避免日志写满磁盘。
+# 用法：与 .env 放在同一目录，执行 `docker compose up -d`；验收与接入见同目录 README.md。
+# 安全：Milvus 2.5 Standalone 在本配置下没有鉴权，19530 端口必须由防火墙限制来源 IP。
+# ==============================================================================
+
+# 所有服务共用的日志轮转配置（YAML 锚点）
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
+services:
+  # ==================== 关系数据库：MySQL 8.0 ====================
+  mysql:
+    image: mysql:8.0
+    container_name: tk-mysql
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *default-logging
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?必须在 .env 中设置}"
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-travel_kb}
+      MYSQL_USER: ${MYSQL_USER:-travel_kb}
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?必须在 .env 中设置}"
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-authentication-plugin=mysql_native_password
+      - --innodb-buffer-pool-size=256M
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # ==================== 缓存与消息队列：Redis 7 ====================
+  redis:
+    image: redis:7.2-alpine
+    container_name: tk-redis
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
+    environment:
+      # 仅供容器内健康检查读取；服务端的密码由下方 --requirepass 传入
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?必须在 .env 中设置}"
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --requirepass
+      - "${REDIS_PASSWORD:?必须在 .env 中设置}"
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # ==================== 对象存储：MinIO（业务与 Milvus 共用，分 Bucket 隔离） ====================
+  minio:
+    image: minio/minio:RELEASE.2024-11-07T00-52-20Z
+    container_name: tk-minio
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ACCESS_KEY:?必须在 .env 中设置}"
+      MINIO_ROOT_PASSWORD: "${MINIO_SECRET_KEY:?必须在 .env 中设置}"
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      # 9001 控制台默认不对外映射；确需排查时临时放开 "9001:9001"，用完关闭
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== Milvus 元数据存储：etcd ====================
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.16
+    container_name: tk-etcd
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    command: >
+      etcd
+      -advertise-client-urls=http://etcd:2379
+      -listen-client-urls=http://0.0.0.0:2379
+      --data-dir=/etcd
+    volumes:
+      - etcd_data:/etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  # ==================== 向量数据库：Milvus 2.5+ Standalone（原生中文 BM25） ====================
+  milvus:
+    image: milvusdb/milvus:v2.5.4
+    container_name: tk-milvus
+    restart: unless-stopped
+    mem_limit: 2g
+    logging: *default-logging
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY_ID: "${MINIO_ACCESS_KEY:?必须在 .env 中设置}"
+      MINIO_SECRET_ACCESS_KEY: "${MINIO_SECRET_KEY:?必须在 .env 中设置}"
+      MINIO_BUCKET_NAME: ${MILVUS_BUCKET:-milvus-bucket}
+      MINIO_USE_SSL: "false"
+    ports:
+      - "19530:19530"
+      # 9091 指标/健康检查端口只在容器网络内使用，不对外映射
+    volumes:
+      - milvus_data:/var/lib/milvus
+    depends_on:
+      etcd:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 45s
+
+  # ==================== 图数据库：Neo4j 5.x Community ====================
+  neo4j:
+    image: neo4j:5.26-community
+    container_name: tk-neo4j
+    restart: unless-stopped
+    mem_limit: 1536m
+    logging: *default-logging
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:?必须在 .env 中设置}
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    ports:
+      - "7687:7687"
+      # 7474 浏览器界面默认不对外映射；确需排查时临时放开 "7474:7474"，用完关闭
+    volumes:
+      - neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # ==================== 会话与引用快照存储：MongoDB 7.x ====================
+  mongodb:
+    image: mongo:7.0
+    container_name: tk-mongodb
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *default-logging
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-root}
+      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_ROOT_PASSWORD:?必须在 .env 中设置}"
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      # 必须用 CMD-SHELL：exec 形式不会展开 $$VAR，账号密码会原样传给 mongosh 导致永远不健康
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"db.adminCommand('ping')\"",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  mysql_data:
+  redis_data:
+  minio_data:
+  etcd_data:
+  milvus_data:
+  neo4j_data:
+  mongo_data:
