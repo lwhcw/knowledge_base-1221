@@ -1,0 +1,89 @@
+# Phase 0 补充部署入口：已有 MinIO、Milvus、MongoDB 的虚拟机使用。
+# 仅部署 MySQL、Neo4j、Redis，并为每个服务分配独立命名卷。
+name: travel-kb-extra-stores
+
+x-logging: &storage-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    mem_limit: 1g
+    logging: *storage-logging
+    environment:
+      MYSQL_ROOT_PASSWORD: "${MYSQL_ROOT_PASSWORD:?请设置 MYSQL_ROOT_PASSWORD}"
+      MYSQL_DATABASE: travel_kb
+      MYSQL_USER: travel_kb
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD:?请设置 MYSQL_PASSWORD}"
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --innodb-buffer-pool-size=256M
+    ports:
+      - "${STORAGE_BIND_IP:-192.168.10.150}:3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --host=127.0.0.1 --user="$$MYSQL_USER"
+          "$$MYSQL_DATABASE" --execute='SELECT 1'
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  neo4j:
+    image: neo4j:5.26-community
+    restart: unless-stopped
+    mem_limit: 1536m
+    logging: *storage-logging
+    environment:
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?请设置 NEO4J_PASSWORD}"
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    ports:
+      - "${STORAGE_BIND_IP:-192.168.10.150}:7687:7687"
+    volumes:
+      - neo4j_data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          NEO4J_PASSWORD="$${NEO4J_AUTH#*/}" cypher-shell -a bolt://127.0.0.1:7687
+          -u neo4j 'RETURN 1' >/dev/null
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 45s
+
+  redis:
+    image: redis:7.2-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    logging: *storage-logging
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?请设置 REDIS_PASSWORD}"
+    # 避免 Redis 在 TTL 到期前因内存压力淘汰 JWT 吊销记录。
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "noeviction", "--requirepass", "${REDIS_PASSWORD:?请设置 REDIS_PASSWORD}"]
+    ports:
+      - "${STORAGE_BIND_IP:-192.168.10.150}:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  mysql_data:
+  neo4j_data:
+  redis_data:
