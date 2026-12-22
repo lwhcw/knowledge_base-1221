@@ -54,30 +54,44 @@ async function loadTabData(tab: string) {
   try {
     if (tab === 'md') {
       const res = await bDocsApi.getMarkdown(props.docId)
-      markdownText.value = res.markdown || ''
-      const keys = extractImageKeysFromMarkdown(markdownText.value)
-      if (keys.length > 0) {
-        // D4：管理详情预览必须显式传 purpose="admin_preview"，支持历史/禁用/过期图预览
-        const signed = await signBImages(keys, 'admin_preview')
+      markdownText.value = res?.content || ''
+      if (res?.image_url_map) {
+        adminImageUrlMap.value = { ...adminImageUrlMap.value, ...res.image_url_map }
+      }
+      const missingKeys = extractImageKeysFromMarkdown(markdownText.value).filter(
+        (k) => !adminImageUrlMap.value[k]
+      )
+      if (missingKeys.length > 0) {
+        const signed = await signBImages(missingKeys, 'admin_preview')
         adminImageUrlMap.value = { ...adminImageUrlMap.value, ...signed }
       }
     } else if (tab === 'chunks') {
       const page = await bDocsApi.getChunks(props.docId, 1, 100)
       chunks.value = page.items ?? []
     } else if (tab === 'images') {
-      const res = await bDocsApi.getImages(props.docId)
-      images.value = res.items ?? []
-      const keys = images.value.map((i) => i.image_key)
-      if (keys.length > 0) {
-        const signed = await signBImages(keys, 'admin_preview')
+      const list = await bDocsApi.getImages(props.docId)
+      images.value = Array.isArray(list) ? list : []
+      for (const img of images.value as Array<DocImageItem & { url?: string }>) {
+        if (img.url) adminImageUrlMap.value[img.image_key] = img.url
+      }
+      const missingKeys = images.value.map((i) => i.image_key).filter((k) => !adminImageUrlMap.value[k])
+      if (missingKeys.length > 0) {
+        const signed = await signBImages(missingKeys, 'admin_preview')
         adminImageUrlMap.value = { ...adminImageUrlMap.value, ...signed }
       }
     } else if (tab === 'graph') {
       const res = await bDocsApi.getGraph(props.docId)
-      graphTriples.value = res.items ?? []
+      const nodeMap = new Map((res?.nodes ?? []).map((n) => [n.uid, n]))
+      graphTriples.value = (res?.edges ?? []).map((e) => ({
+        source_name: nodeMap.get(e.source)?.name || e.source,
+        source_type: nodeMap.get(e.source)?.label,
+        rel_type: e.desc ? `${e.type} · ${e.desc}` : e.type,
+        target_name: nodeMap.get(e.target)?.name || e.target,
+        target_type: nodeMap.get(e.target)?.label,
+      }))
     } else if (tab === 'versions') {
-      const res = await bDocsApi.getVersions(props.docId)
-      versions.value = res.items ?? []
+      const list = await bDocsApi.getVersions(props.docId)
+      versions.value = Array.isArray(list) ? list : []
     }
   } finally {
     loading.value = false

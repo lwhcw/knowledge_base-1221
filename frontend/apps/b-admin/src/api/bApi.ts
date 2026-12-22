@@ -168,7 +168,10 @@ export const bDocsApi = {
   retry: (id: number) => requestData<unknown>(bHttp, { url: `/b/documents/${id}/retry`, method: 'POST' }),
   remove: (id: number) => requestData<unknown>(bHttp, { url: `/b/documents/${id}`, method: 'DELETE' }),
   getMarkdown: (id: number) =>
-    requestData<{ markdown: string }>(bHttp, { url: `/b/documents/${id}/markdown`, method: 'GET' }),
+    requestData<{ doc_id: number; version: number; content: string; truncated: boolean; image_url_map: Record<string, string> }>(bHttp, {
+      url: `/b/documents/${id}/markdown`,
+      method: 'GET',
+    }),
   getChunks: (id: number, page = 1, pageSize = 50) =>
     requestData<PageData<DocChunkItem>>(bHttp, {
       url: `/b/documents/${id}/chunks`,
@@ -176,11 +179,16 @@ export const bDocsApi = {
       params: { page, page_size: pageSize },
     }),
   getImages: (id: number) =>
-    requestData<{ items: DocImageItem[] }>(bHttp, { url: `/b/documents/${id}/images`, method: 'GET' }),
+    requestData<Array<DocImageItem & { url?: string }>>(bHttp, { url: `/b/documents/${id}/images`, method: 'GET' }),
   getGraph: (id: number) =>
-    requestData<{ items: DocGraphTriple[] }>(bHttp, { url: `/b/documents/${id}/graph`, method: 'GET' }),
+    requestData<{
+      doc_id: number
+      version: number
+      nodes: Array<{ uid: string; name: string; label: string }>
+      edges: Array<{ source: string; target: string; type: string; desc: string; is_enabled: boolean }>
+    }>(bHttp, { url: `/b/documents/${id}/graph`, method: 'GET' }),
   getVersions: (id: number) =>
-    requestData<{ items: DocVersionItem[] }>(bHttp, { url: `/b/documents/${id}/versions`, method: 'GET' }),
+    requestData<DocVersionItem[]>(bHttp, { url: `/b/documents/${id}/versions`, method: 'GET' }),
   downloadFile: async (id: number, type: 'raw' | 'md', filename: string) => {
     const resp = await bHttp.get(`/b/documents/${id}/download`, {
       params: { type },
