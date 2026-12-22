@@ -23,10 +23,12 @@ import {
   type SessionItem,
 } from '@travel-kb/shared'
 import type {
+  BatchUploadResp,
   DocChunkItem,
   DocGraphTriple,
   DocImageItem,
   DocItem,
+  DocUploadResp,
   DocVersionItem,
   FeedbackDetailResp,
   FeedbackListItem,
@@ -38,6 +40,20 @@ import type {
   UserInfo,
   UserRole,
 } from '@/types/admin'
+
+/** 上传进度事件结构（与 Axios `AxiosProgressEvent` 兼容，避免在子包直接依赖 axios）。 */
+export interface UploadProgressEvent {
+  loaded: number
+  total?: number
+}
+
+/** 文件上传请求可选参数，透传 Axios 真实上传进度与取消信号。 */
+export interface UploadRequestOptions {
+  onUploadProgress?: (event: UploadProgressEvent) => void
+  signal?: AbortSignal
+  /** 为 true 时不触发全局错误弹窗，由上传进度面板内联展示错误原因。 */
+  silentError?: boolean
+}
 
 const TOKEN_STORAGE_KEY = 'tk_b_token'
 let unauthorizedRedirecting = false
@@ -86,6 +102,17 @@ export const bHttp = createHttpClient({
       ElMessage.error(err.message || '请求失败')
     }
   },
+})
+
+/**
+ * 静默 HTTP 客户端：与 `bHttp` 共享 JWT 鉴权与 401 处理，但不自动弹出全局 Toast，
+ * 专用于后台任务轮询及上传进度面板的内联错误展示，避免网络抖动时反复弹窗打断操作。
+ */
+export const bSilentHttp = createHttpClient({
+  baseURL: '/api/v1',
+  timeout: 60000,
+  getToken: getBToken,
+  onUnauthorized: handleBUnauthorized,
 })
 
 export const bAuthApi = {
@@ -150,35 +177,57 @@ export const maintenanceApi = {
 }
 
 export const bDocsApi = {
-  list: (params: Record<string, unknown>) =>
-    requestData<PageData<DocItem>>(bHttp, { url: '/b/documents', method: 'GET', params }),
-  detail: (id: number) => requestData<DocItem>(bHttp, { url: `/b/documents/${id}`, method: 'GET' }),
-  uploadSingle: (formData: FormData) =>
-    requestData<unknown>(bHttp, {
+  list: (params: Record<string, unknown>, options?: { silent?: boolean }) =>
+    requestData<PageData<DocItem>>(options?.silent ? bSilentHttp : bHttp, {
+      url: '/b/documents',
+      method: 'GET',
+      params,
+    }),
+  detail: (id: number, options?: { silent?: boolean }) =>
+    requestData<DocItem>(options?.silent ? bSilentHttp : bHttp, {
+      url: `/b/documents/${id}`,
+      method: 'GET',
+    }),
+  uploadSingle: (formData: FormData, options?: UploadRequestOptions) =>
+    requestData<DocUploadResp>(options?.silentError ? bSilentHttp : bHttp, {
       url: '/b/documents',
       method: 'POST',
       data: formData,
+      timeout: 300000,
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: options?.onUploadProgress,
+      signal: options?.signal,
     }),
-  uploadBatch: (formData: FormData) =>
-    requestData<unknown>(bHttp, {
+  uploadBatch: (formData: FormData, options?: UploadRequestOptions) =>
+    requestData<BatchUploadResp>(options?.silentError ? bSilentHttp : bHttp, {
       url: '/b/documents/batch',
       method: 'POST',
       data: formData,
+      timeout: 300000,
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: options?.onUploadProgress,
+      signal: options?.signal,
     }),
-  uploadNewVersion: (id: number, formData: FormData) =>
-    requestData<unknown>(bHttp, {
+  uploadNewVersion: (id: number, formData: FormData, options?: UploadRequestOptions) =>
+    requestData<DocVersionItem>(options?.silentError ? bSilentHttp : bHttp, {
       url: `/b/documents/${id}/versions`,
       method: 'POST',
       data: formData,
+      timeout: 300000,
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: options?.onUploadProgress,
+      signal: options?.signal,
     }),
   updateMeta: (id: number, data: Record<string, unknown>) =>
     requestData<DocItem>(bHttp, { url: `/b/documents/${id}`, method: 'PUT', data }),
   toggleStatus: (id: number, is_enabled: boolean) =>
     requestData<unknown>(bHttp, { url: `/b/documents/${id}/status`, method: 'PATCH', data: { is_enabled } }),
-  retry: (id: number) => requestData<unknown>(bHttp, { url: `/b/documents/${id}/retry`, method: 'POST' }),
+  retry: (id: number, version?: number, options?: { silent?: boolean }) =>
+    requestData<DocVersionItem>(options?.silent ? bSilentHttp : bHttp, {
+      url: `/b/documents/${id}/retry`,
+      method: 'POST',
+      data: version != null ? { version } : undefined,
+    }),
   remove: (id: number) => requestData<unknown>(bHttp, { url: `/b/documents/${id}`, method: 'DELETE' }),
   getMarkdown: (id: number) =>
     requestData<{ doc_id: number; version: number; content: string; truncated: boolean; image_url_map: Record<string, string> }>(bHttp, {
@@ -200,8 +249,11 @@ export const bDocsApi = {
       nodes: Array<{ uid: string; name: string; label: string }>
       edges: Array<{ source: string; target: string; type: string; desc: string; is_enabled: boolean }>
     }>(bHttp, { url: `/b/documents/${id}/graph`, method: 'GET' }),
-  getVersions: (id: number) =>
-    requestData<DocVersionItem[]>(bHttp, { url: `/b/documents/${id}/versions`, method: 'GET' }),
+  getVersions: (id: number, options?: { silent?: boolean }) =>
+    requestData<DocVersionItem[]>(options?.silent ? bSilentHttp : bHttp, {
+      url: `/b/documents/${id}/versions`,
+      method: 'GET',
+    }),
   downloadFile: async (id: number, type: 'raw' | 'md', filename: string) => {
     const resp = await bHttp.get(`/b/documents/${id}/download`, {
       params: { type },

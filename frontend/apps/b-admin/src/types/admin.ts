@@ -25,6 +25,9 @@ export interface LoginResp {
   user: UserInfo
 }
 
+export type DocParseStatus = 'pending' | 'processing' | 'ready' | 'failed'
+export type DocVersionStatus = 'pending' | 'processing' | 'active' | 'archived' | 'failed'
+
 export interface DocItem {
   id: number
   title: string
@@ -36,17 +39,60 @@ export interface DocItem {
   valid_from: string
   valid_to: string | null
   current_version: number
+  latest_version?: number
+  latest_version_status?: DocVersionStatus | null
   file_ext: string
   file_size: number
-  parse_status: 'pending' | 'processing' | 'ready' | 'failed'
-  latest_version_status?: string | null
+  parse_status: DocParseStatus
+  chunk_count?: number
+  entity_count?: number
+  image_count?: number
   error_msg?: string | null
   is_enabled: boolean
-  effective_status?: 'active' | 'upcoming' | 'expired' | 'expiring_soon' | 'disabled'
+  effective_status?: 'active' | 'scheduled' | 'upcoming' | 'expired' | 'expiring_soon' | 'disabled'
+  expiring_soon?: boolean
+  days_to_expire?: number | null
   days_until_expire?: number | null
   remark?: string | null
+  updated_by_name?: string | null
   created_at?: string
   updated_at?: string
+}
+
+/** 单文件上传响应 DTO（对应 backend/app/schemas/document.py DocumentUploadResp）。 */
+export interface DocUploadResp {
+  id: number
+  title: string
+  destination_id: number
+  destination_path: string
+  category: CategoryCode
+  tags: string[] | null
+  visibility: Visibility
+  valid_from: string
+  valid_to: string | null
+  current_version: number
+  parse_status: DocParseStatus
+  is_enabled: boolean
+  task_id: string
+  created_at: string
+}
+
+/** 批量上传单项响应 DTO（对应 BatchUploadItemResult）。 */
+export interface BatchUploadItemResult {
+  file_name: string
+  success: boolean
+  doc_id?: number | null
+  task_id?: string | null
+  error_code: number
+  error_msg?: string | null
+}
+
+/** 批量上传聚合响应 DTO（对应 BatchUploadResp）。 */
+export interface BatchUploadResp {
+  total: number
+  succeeded: number
+  failed: number
+  results: BatchUploadItemResult[]
 }
 
 /** M03 管理员维护类型和版本快照。 */
@@ -101,16 +147,61 @@ export interface DocGraphTriple {
 }
 
 export interface DocVersionItem {
-  id: number
+  id?: number
   version: number
   file_name?: string
-  status: 'processing' | 'active' | 'archived' | 'failed'
+  status: DocVersionStatus
   chunk_count: number
   entity_count: number
   image_count: number
   error_msg?: string | null
   created_by?: number
+  created_by_name?: string | null
   created_at?: string
+  task_id?: string | null
+  warning?: string | null
+}
+
+/** 文档上传与入库两阶段追踪状态枚举。 */
+export type IngestTaskPhase =
+  | 'waiting'
+  | 'validating'
+  | 'uploading'
+  | 'confirming'
+  | 'pending'
+  | 'processing'
+  | 'completed'
+  | 'failed'
+
+/** 失败原因分类，用于前端区分传输、校验、解析与已登记入库失败，禁止硬编码覆盖。 */
+export type IngestErrorKind = 'validation' | 'transfer' | 'parse' | 'ingest' | 'network_unknown'
+
+/** 单文档/新版本/批量子项统一的上传与后台入库追踪模型。 */
+export interface IngestTrackItem {
+  key: string
+  mode: 'create' | 'replace' | 'existing'
+  docId: number | null
+  version: number | null
+  currentVersion: number | null
+  taskId: string | null
+  title: string
+  fileName: string
+  fileSize: number
+  fileExt: string
+  phase: IngestTaskPhase
+  uploadLoaded: number
+  uploadTotal: number | null
+  uploadPercent: number
+  startedAt: number
+  finishedAt: number | null
+  chunkCount: number | null
+  entityCount: number | null
+  imageCount: number | null
+  errorKind: IngestErrorKind | null
+  errorMsg: string
+  canRetry: boolean
+  /** 预留给后续后端细粒度阶段进度接入的扩展提示字段（当前不伪造）。 */
+  stageHint?: string | null
 }
 
 export interface FeedbackStatsResp {
