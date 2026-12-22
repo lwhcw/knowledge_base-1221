@@ -13,11 +13,11 @@
 """
 
 import asyncio
+import json
+import re
 from datetime import date, datetime, timedelta
 from hashlib import sha256
-import json
 from pathlib import PureWindowsPath
-import re
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -33,7 +33,6 @@ from app.core.response import PageData
 from app.db.milvus import get_milvus_client
 from app.db.minio import (
     get_minio_client,
-    iter_object_chunks,
     put_object_bytes,
     read_object_bytes,
     remove_object,
@@ -719,14 +718,16 @@ class DocumentService:
         response.task_id = await self._dispatch_ingest(doc_id, record.version, is_replace, trace_id)
         return response
 
-    async def soft_delete(
+    async def mark_deleted(
         self,
         doc_id: int,
         user_id: int,
         client_ip: str | None,
         trace_id: str,
+        expected_version: int | None = None,
+        job_id: str | None = None,
     ) -> None:
-        """软删除文档、瞬时失效缓存并快速禁用检索索引，再派发五库物理清理任务。"""
+        """锁内提交软删除及审计。批量操作必须与选中版本一致并且没有待切换版本。"""
         async with doc_distributed_lock(doc_id):
             doc = await self.db.get(
                 KbDocument, doc_id, populate_existing=True, with_for_update=True
@@ -734,6 +735,15 @@ class DocumentService:
             if not doc or doc.is_deleted:
                 raise BusinessError(ErrorCode.NOT_FOUND, "文档不存在")
 
+            if expected_version is not None:
+                pending = await self.db.scalar(
+                    select(KbDocumentVersion.id).where(
+                        KbDocumentVersion.doc_id == doc_id,
+                        KbDocumentVersion.status.in_(("pending", "processing")),
+                    ).limit(1).with_for_update()
+                )
+                if pending or doc.current_version != expected_version:
+                    raise BusinessError(ErrorCode.CONFLICT, "版本已变化或正在入库，请重新选择")
             doc.is_deleted = 1
             doc.is_enabled = 0
             doc.updated_by = user_id
@@ -750,11 +760,17 @@ class DocumentService:
                 target_id=doc_id,
                 trace_id=trace_id,
                 ip=client_ip,
-                detail={"current_version": doc.current_version},
+                detail={"current_version": doc.current_version, "job_id": job_id},
             )
             await self.db.commit()
 
         await bump_qa_cache_epoch()
+
+    async def soft_delete(
+        self, doc_id: int, user_id: int, client_ip: str | None, trace_id: str
+    ) -> None:
+        """单条删除先提交权威状态，再快速禁用索引并派发物理清理。"""
+        await self.mark_deleted(doc_id, user_id, client_ip, trace_id)
         # 尽力在 3 秒内把 Milvus 与 Neo4j 全部版本置为禁用，确保毫秒级退出检索
         try:
             await asyncio.wait_for(

@@ -124,7 +124,7 @@
 | `PUT /api/v1/b/dict/category-tags/{id}` | `admin`/`editor` | 编辑品类子标签 | Body: `{tag_name?, sort_order?, is_enabled?}` |
 | `DELETE /api/v1/b/dict/category-tags/{id}` | `admin`/`editor` | 删除品类子标签 | Path: `id` |
 
-### 4.3 知识库文档管理（M03，共 15 个端点）
+### 4.3 知识库文档管理（M03，15 个文档端点和 2 个维护端点）
 | Method & Path | 角色要求 | 说明 | 请求参数 / Body |
 | :--- | :--- | :--- | :--- |
 | `POST /api/v1/b/documents` | `admin`/`editor` | 单文件上传（≤50MB，`.docx/.pdf/.md/.txt`）并投递入库 | `multipart/form-data`: `file`, `title`, `destination_id`, `category`, `visibility`, `valid_from`, `valid_to?`, `tags?`, `remark?` |
@@ -142,6 +142,8 @@
 | `PATCH /api/v1/b/documents/{doc_id}/status` | `admin`/`editor` | 启用/禁用文档（同步多库 + 递增 `epoch`） | Body: `{is_enabled: 0|1}` |
 | `POST /api/v1/b/documents/{doc_id}/retry` | `admin`/`editor` | 失败重试入库 | Path: `doc_id` |
 | `DELETE /api/v1/b/documents/{doc_id}` | `admin`/`editor` | 软删除并派发多库资产级联清理 | Path: `doc_id` |
+| `POST /api/v1/b/maintenance/{operation}` | `admin` | 提交巡检、重建或清理任务，返回报告和 job_id | inspect 提交 `{}`，rebuild 和 cleanup 提交 `targets: [{doc_id, version}]`，限 1–100 份，cleanup 还需 `confirmation: "确认清理"` |
+| `GET /api/v1/b/maintenance/{operation}` | `admin` | 查询 inspect、rebuild 或 cleanup 的最近报告，保留 7 天 | 可选查询参数 `job_id` 指定任务 |
 
 ### 4.4 B 端内部问答与会话（M05 / M06）
 | Method & Path | 角色要求 | 说明 | 请求参数 / Body |

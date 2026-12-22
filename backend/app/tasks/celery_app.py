@@ -24,7 +24,7 @@ celery_app = Celery(
     "travel_kb",
     broker=settings.CELERY_BROKER_URL,
     backend=settings.CELERY_RESULT_BACKEND,
-    include=["app.tasks.ingest_tasks", "app.tasks.beat_tasks"],
+    include=["app.tasks.ingest_tasks", "app.tasks.beat_tasks", "app.tasks.maintenance_tasks"],
 )
 
 
@@ -67,6 +67,12 @@ celery_app.conf.update(
         "app.tasks.beat_tasks.*": {"queue": "maintenance_queue"},
     },
     beat_schedule={
+        # 定时巡检不携带写入参数，不会由告警自动触发重建或删除。
+        "daily-storage-inspection": {
+            "task": "app.tasks.maintenance_tasks.run_maintenance",
+            "schedule": crontab(hour=2, minute=30),
+            "options": {"queue": "maintenance_queue"},
+        },
         # 每日凌晨 00:05（Asia/Shanghai）巡检昨日新过期与临期文档，立即失效热点缓存
         "daily-expiry-check": {
             "task": "app.tasks.beat_tasks.check_expired_documents_task",

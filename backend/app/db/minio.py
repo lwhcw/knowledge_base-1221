@@ -99,8 +99,8 @@ async def put_object_bytes(bucket: str, key: str, content: bytes, content_type: 
     )
 
 
-async def read_object_bytes(bucket: str, key: str, limit: int) -> bytes:
-    """最多读取 limit 字节并释放连接，支持调用方识别预览截断。"""
+async def read_object_bytes(bucket: str, key: str, limit: int | None) -> bytes:
+    """最多读取 limit 字节并释放连接，重建时传 None 读取完整标准 Markdown。"""
     def read() -> bytes:
         """在同一线程中获取、读取并关闭 MinIO 响应。"""
         response = get_minio_client().get_object(bucket, key)

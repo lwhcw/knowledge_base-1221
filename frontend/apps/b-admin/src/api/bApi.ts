@@ -32,6 +32,9 @@ import type {
   FeedbackListItem,
   FeedbackStatsResp,
   LoginResp,
+  MaintenanceOperation,
+  MaintenanceReport,
+  MaintenanceRequest,
   UserInfo,
   UserRole,
 } from '@/types/admin'
@@ -133,6 +136,16 @@ export const bChatApi = {
       url: `/b/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
       method: 'GET',
       params: { page, page_size: pageSize },
+    }),
+}
+
+/** M03 管理员维护任务，轮询时固定 job_id，避免被另一位管理员的任务覆盖。 */
+export const maintenanceApi = {
+  start: (operation: MaintenanceOperation, data: MaintenanceRequest) =>
+    requestData<MaintenanceReport>(bHttp, { url: `/b/maintenance/${operation}`, method: 'POST', data }),
+  report: (operation: MaintenanceOperation, job_id?: string) =>
+    requestData<MaintenanceReport | null>(bHttp, {
+      url: `/b/maintenance/${operation}`, method: 'GET', params: { job_id },
     }),
 }
 

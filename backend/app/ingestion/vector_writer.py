@@ -79,6 +79,9 @@ class VectorWriter:
         chunks: list[DocChunk],
         meta: DocIndexMeta,
         initial_enabled: bool,
+        *,
+        rebuild: bool = False,
+        lock=None,
     ) -> int:
         """先验证向量维度及数值，再写入并返回确认的切片行数。"""
         client = await asyncio.to_thread(get_milvus_client)
@@ -107,12 +110,17 @@ class VectorWriter:
                 }
                 for chunk, vector in zip(batch, vectors, strict=True)
             ]
+            # 维护仅覆盖原主键，不能先删除可用切片。分批生成向量后重新确认锁归属。
+            if rebuild and (lock is None or not await lock.owned()):
+                raise RuntimeError("重建已失去文档锁")
             result = await asyncio.to_thread(
-                client.insert, self.settings.MILVUS_COLLECTION, rows, timeout=30
+                client.upsert if rebuild else client.insert,
+                self.settings.MILVUS_COLLECTION, rows, timeout=30
             )
-            if result["insert_count"] != len(rows):
+            written = result["upsert_count" if rebuild else "insert_count"]
+            if written != len(rows):
                 raise RuntimeError("Milvus 未确认整批切片写入")
-            count += result["insert_count"]
+            count += written
         return count
 
     async def set_version_enabled(self, doc_id: int, version: int, enabled: bool) -> int:
@@ -159,6 +167,11 @@ class VectorWriter:
     async def delete_by_doc(doc_id: int) -> None:
         """删除指定文档所有版本的 Milvus 切片，供软删除级联清理调用。"""
         client = await asyncio.to_thread(get_milvus_client)
+        # 集合已被外部删除时没有切片可删，允许继续清理图谱和对象。连接异常仍向上抛出。
+        if not await asyncio.to_thread(
+            client.has_collection, get_settings().MILVUS_COLLECTION, timeout=30
+        ):
+            return
         await asyncio.to_thread(
             client.delete,
             get_settings().MILVUS_COLLECTION,

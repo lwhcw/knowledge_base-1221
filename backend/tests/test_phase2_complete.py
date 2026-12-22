@@ -8,16 +8,16 @@
     - 软删除级联清理、Celery Beat 过期巡检与僵死任务回收、M03 全部 15 个 REST 端点权限校验
 """
 
+import zipfile
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from io import BytesIO
 from random import Random
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
-import zipfile
 
-from PIL import Image
 import pytest
+from PIL import Image
 
 from app.api.v1 import b_docs
 from app.core.security import create_access_token
@@ -33,10 +33,10 @@ from app.ingestion.converter import (
     wrap_txt_to_docx,
 )
 from app.ingestion.image_processor import ImageProcessor
-from app.models.document import KbDocument, KbDocumentVersion
+from app.models.document import KbDocument
 from app.services import document_service, metadata_sync_service
 from app.services.metadata_sync_service import MetadataSyncService
-from app.tasks import beat_tasks, celery_app
+from app.tasks import beat_tasks, celery_app, ingest_tasks
 
 
 def _make_png(seed: int, size: int = 48) -> bytes:
@@ -160,7 +160,7 @@ async def test_mineru_v4_cloud_flow_for_txt_and_zip_image_archiving(monkeypatch)
 
         monkeypatch.setattr(converter.httpx, "Client", FakeClient)
         result = DocumentConverter.convert_with_assets(
-            "第一段\n\n第二段".encode("utf-8"), "txt", "攻略.txt"
+            "第一段\n\n第二段".encode(), "txt", "攻略.txt"
         )
         assert result.parser_used == "mineru_v4"
         assert "images/scenic.png" in result.zip_images
@@ -321,8 +321,9 @@ def test_m03_all_15_routes_registered_and_batch_partial_success(phase1_api, monk
     db.flush.side_effect = flush
     db.refresh.side_effect = refresh
     monkeypatch.setattr(document_service, "put_object_bytes", AsyncMock())
+    monkeypatch.setattr(ingest_tasks, "get_settings", lambda: SimpleNamespace(TASK_DISPATCH_MODE="celery"))
     monkeypatch.setattr(
-        document_service.ingest_document_task,
+        ingest_tasks.ingest_document_task,
         "apply_async",
         MagicMock(return_value=SimpleNamespace(id="batch-task-1")),
     )

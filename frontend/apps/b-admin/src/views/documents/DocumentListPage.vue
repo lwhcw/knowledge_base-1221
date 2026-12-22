@@ -24,12 +24,14 @@ import { bDictApi, bDocsApi } from '@/api/bApi'
 import { useAuthStore } from '@/stores/auth'
 import type { DocItem } from '@/types/admin'
 import DocumentDetailDrawer from './DocumentDetailDrawer.vue'
+import DocumentMaintenance from './DocumentMaintenance.vue'
 
 const route = useRoute()
 const authStore = useAuthStore()
 
 const loading = ref(false)
 const items = ref<DocItem[]>([])
+const selected = ref<DocItem[]>([])
 const total = ref(0)
 const destinations = ref<DestinationNode[]>([])
 let pollTimer: number | null = null
@@ -535,7 +537,10 @@ onBeforeUnmount(stopPolling)
       </div>
     </div>
 
-    <el-table v-loading="loading" :data="items" border stripe style="width: 100%">
+    <DocumentMaintenance v-if="authStore.isAdmin" :selected="selected" @refresh="fetchList()" />
+    <el-table v-loading="loading" :data="items" border stripe style="width: 100%"
+      @selection-change="selected = $event">
+      <el-table-column v-if="authStore.isAdmin" type="selection" width="46" />
       <el-table-column prop="title" label="文档标题" min-width="220" show-overflow-tooltip />
       <el-table-column label="目的地 / 品类" min-width="170">
         <template #default="{ row }">

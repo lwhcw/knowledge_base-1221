@@ -498,6 +498,8 @@ CREATE TABLE sys_audit_log (
 - **本地开发内存预算与健康检查**：各存储容器必须配置 `mem_limit` 与 `healthcheck`（`depends_on: condition: service_healthy`），建议开发机上限：MySQL `1G`、Milvus `2G`、etcd `512M`、MinIO `512M`、Neo4j `1.5G`（JVM Heap `512m`）、MongoDB `1G`、Redis `256M`（合计 ≤ 7GB）。
 
 ### 4.6 Celery 双队列与 Redis Key 命名规范
+
+知识库维护扩展沿用原有五库结构。Redis 的 `tk:maintenance:job:{job_id}` 保存任务进度与报告，`tk:maintenance:latest:{operation}` 指向最近一次任务，均保留 7 天，不缓存正文、引用或密钥。巡检、批量清理走 maintenance_queue，重新向量化走 ingest_queue。重建复用文档锁和问答 epoch，不切换 MySQL 版本。
 - **Celery 队列隔离**：
   - `ingest_queue`：耗时任务（`ingest_document_task`），独立并发数控制，避免大 PDF 阻塞轻量任务。
   - `maintenance_queue`：轻量维护与定时任务（`cleanup_old_version_task`、`delete_document_assets_task`、`sync_metadata_task`、Celery Beat 过期巡检与僵死任务回收）。

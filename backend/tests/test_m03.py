@@ -12,6 +12,7 @@ from app.core.security import create_access_token
 from app.schemas.document import DocumentUploadResp
 from app.services import document_service
 from app.services.document_service import DocumentService
+from app.tasks import ingest_tasks
 
 _PATH = "/api/v1/b/documents"
 _FORM = {"destination_id": "7", "category": "traffic", "visibility": "internal"}
@@ -120,7 +121,8 @@ def test_upload_commits_before_publishing(phase1_api, monkeypatch):
     raw_store = AsyncMock()
     enqueue = Mock(side_effect=publish)
     monkeypatch.setattr(document_service, "put_object_bytes", raw_store)
-    monkeypatch.setattr(document_service.ingest_document_task, "apply_async", enqueue)
+    monkeypatch.setattr(ingest_tasks, "get_settings", lambda: SimpleNamespace(TASK_DISPATCH_MODE="celery"))
+    monkeypatch.setattr(ingest_tasks.ingest_document_task, "apply_async", enqueue)
     response = client.post(
         _PATH,
         data=_FORM,
@@ -190,7 +192,8 @@ def test_version_upload_keeps_old_version_live(
     enqueue = Mock(side_effect=publish)
     monkeypatch.setattr(document_service, "put_object_bytes", put)
     monkeypatch.setattr(document_service, "doc_distributed_lock", lock)
-    monkeypatch.setattr(document_service.ingest_document_task, "apply_async", enqueue)
+    monkeypatch.setattr(ingest_tasks, "get_settings", lambda: SimpleNamespace(TASK_DISPATCH_MODE="celery"))
+    monkeypatch.setattr(ingest_tasks.ingest_document_task, "apply_async", enqueue)
     response = client.post(
         f"{_PATH}/12/versions",
         headers=headers,

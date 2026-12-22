@@ -49,6 +49,31 @@ export interface DocItem {
   updated_at?: string
 }
 
+/** M03 管理员维护类型和版本快照。 */
+export type MaintenanceOperation = 'inspect' | 'rebuild' | 'cleanup'
+export interface MaintenanceRequest {
+  targets: Array<{ doc_id: number; version: number }>
+  confirmation: string
+}
+export interface MaintenanceReport {
+  job_id: string
+  operation: MaintenanceOperation
+  status: 'queued' | 'running' | 'completed' | 'failed'
+  created_at: string
+  total: number
+  issues: string[]
+  items: Array<{
+    doc_id: number
+    version: number
+    title: string
+    status: 'ok' | 'warning' | 'failed' | 'skipped'
+    expected_chunks: number | null
+    actual_chunks: number | null
+    edges: number | null
+    issues: string[]
+  }>
+}
+
 export interface DocChunkItem {
   chunk_id: string
   section_title: string
