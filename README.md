@@ -60,10 +60,10 @@ flowchart TB
 | `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`、`LLM_LIGHT_MODEL`、`LLM_KG_MODEL` | 配置回答生成、意图识别和图谱抽取模型 |
 | `EMBED_BASE_URL`、`EMBED_MODEL`、`EMBED_DIM` | 默认使用兼容 OpenAI 的 BGE-M3 服务。地址填到 `/v1`，确保 API 和入库 Worker 都能访问。维度为 `1024` |
 | `RERANK_PROVIDER`、`RERANK_BASE_URL`、`RERANK_API_KEY`、`RERANK_MODEL` | 选择 DashScope 或本地兼容精排服务，填写可用模型 ID |
-| `MINERU_API_TOKEN` | PDF、DOCX、TXT 解析需要。下方 Markdown 示例可直接入库 |
+| `MINERU_MODE`、`MINERU_API_TOKEN` | 开发环境默认使用云端，启动前须填写 Token。测试和生产环境默认使用本地服务，生产环境只允许 `local`，用 `MINERU_LOCAL_BASE_URL` 指定内网地址 |
 | `MCP_SEARCH_ENABLED`、`MCP_SEARCH_*` | 按需接入联网搜索，默认适配博查 MCP |
 
-> **资料处理范围**　当前 PDF、DOCX 和 TXT 的转换链路会向云端 MinerU API v4 提交文件。文档的「内部」标记控制问答访问权限。导入敏感资料前，请核对解析、向量化、图谱抽取及问答模型实际使用的服务端点。
+> **资料处理范围**　开发环境默认将 PDF、DOCX 和 TXT 提交给云端 MinerU API v4，包括标为「内部」的测试资料。Markdown 直接在本地规范化。导入敏感资料前，请核对解析、向量化、图谱抽取及问答模型实际使用的服务端点。
 
 ### 2. 构建两个前端
 

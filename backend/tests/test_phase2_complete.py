@@ -190,6 +190,21 @@ async def test_mineru_v4_cloud_flow_for_txt_and_zip_image_archiving(monkeypatch)
         get_settings.cache_clear()
 
 
+@pytest.mark.parametrize("env", ["prod", "test"])
+def test_mineru_non_dev_defaults_to_local(monkeypatch, env):
+    """省略模式时，生产和测试环境即使有云端凭证也不自动外发文档。"""
+    monkeypatch.delenv("MINERU_MODE", raising=False)
+    settings = Settings(_env_file=None, APP_ENV=env, MINERU_API_TOKEN="test-token")
+    assert settings.MINERU_MODE == "local"
+
+
+def test_mineru_dev_default_requires_token(monkeypatch):
+    """开发环境未指定模式时缺少凭证要明确报错，避免误连本地服务。"""
+    monkeypatch.delenv("MINERU_MODE", raising=False)
+    with pytest.raises(ValidationError, match="MINERU_API_TOKEN"):
+        Settings(_env_file=None, APP_ENV="dev", MINERU_API_TOKEN="")
+
+
 def test_mineru_settings_validation_and_deprecated_fields_removed(monkeypatch):
     """验证配置契约：已删除废弃项、local 无需云端 Token、prod 强制拒绝 cloud。"""
     assert "PDF_PARSER" not in Settings.model_fields
@@ -225,10 +240,10 @@ def test_mineru_settings_validation_and_deprecated_fields_removed(monkeypatch):
 
 
 def test_cloud_mineru_public_and_internal_pdf_in_dev(monkeypatch):
-    """验证开发期 cloud 模式下公开与测试内部 PDF 均可正常走云端解析（不拦截测试文档）。"""
-    monkeypatch.setenv("APP_ENV", "dev")
-    monkeypatch.setenv("MINERU_MODE", "cloud")
-    monkeypatch.setenv("MINERU_API_TOKEN", "sk-cloud-secret")
+    """开发环境省略模式时，公开与内部测试 PDF 均应通过云端 v4 完成解析。"""
+    monkeypatch.delenv("MINERU_MODE", raising=False)
+    settings = Settings(_env_file=None, APP_ENV="dev", MINERU_API_TOKEN="sk-cloud-secret")
+    monkeypatch.setattr(converter, "get_settings", lambda: settings)
     get_settings.cache_clear()
     try:
         zip_bytes = _make_mineru_zip("# 公开攻略\n大理苍山", {})

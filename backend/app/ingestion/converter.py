@@ -283,7 +283,7 @@ def _pick_batch_item(data: dict) -> dict:
 
 
 class CloudMinerUAdapter:
-    """云端 MinerU API v4 HTTP 适配器（仅限 dev/test 环境公开文档）。"""
+    """开发和测试环境的 MinerU API v4 适配器，按环境配置统一解析公开与内部测试文档。"""
 
     @staticmethod
     def convert(upload_bytes: bytes, upload_name: str, settings: Settings) -> ConvertResult:

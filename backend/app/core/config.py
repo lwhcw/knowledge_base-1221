@@ -30,6 +30,8 @@ class Settings(BaseSettings):
         env_file=(".env", "../deploy/.env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        # 云端凭证缺失时只报告配置错误，避免异常文本附带其他服务的密钥。
+        hide_input_in_errors=True,
     )
 
     # ---------- 应用基础 ----------
@@ -112,7 +114,7 @@ class Settings(BaseSettings):
     SELF_CHECK_SKIP_THRESHOLD: float = 0.75
 
     # ---------- 文档转换与分块（云端 MinerU API v4 + 独立部署内网 MinerU HTTP 服务） ----------
-    # 安全默认值 local：生产环境强制走独立部署的内网 MinerU 服务；开发环境可切为 cloud 解析公开文档
+    # 未指定模式时仅开发环境默认使用云端，测试和生产环境保留内网解析。
     MINERU_MODE: Literal["cloud", "local"] = "local"
     # 独立部署的内网 MinerU HTTP 服务基地址（支持容器服务名如 http://mineru:8000 或内网 IP）
     MINERU_LOCAL_BASE_URL: str = "http://mineru:8000"
@@ -160,6 +162,10 @@ class Settings(BaseSettings):
             2. `local` 模式必须配置合法 HTTP/HTTPS `MINERU_LOCAL_BASE_URL`，无需云端 Token。
             3. `cloud` 模式必须配置合法 `MINERU_API_BASE_URL` 与非空 `MINERU_API_TOKEN`。
         """
+        # 显式选择本地联调时，即使已配置云端 Token 也不能覆盖用户的选择。
+        if self.APP_ENV == "dev" and "MINERU_MODE" not in self.model_fields_set:
+            self.MINERU_MODE = "cloud"
+
         if self.APP_ENV == "prod" and self.MINERU_MODE != "local":
             raise ValueError(
                 "生产环境 (APP_ENV=prod) 强制要求 MINERU_MODE=local，禁止使用云端解析"

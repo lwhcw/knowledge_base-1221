@@ -211,8 +211,8 @@ RERANK_THRESHOLD=0.35
 RERANK_FALLBACK_DENSE_THRESHOLD=0.60 # D5：Reranker 异常降级时主路稠密余弦命中门槛（禁止写死 0.50）
 SELF_CHECK_SKIP_THRESHOLD=0.75       # 高置信度跳过同步自校验阈值
 
-# 文档转换与分块（PDF、DOCX、TXT 统一使用 MinerU：开发可选云端 v4，生产强制独立部署内网 MinerU HTTP 服务）
-MINERU_MODE=local                    # local（安全默认，生产强制）| cloud（仅限 dev/test 公开文档）
+# 文档转换与分块（PDF、DOCX、TXT 统一使用 MinerU：开发默认云端 v4，包含内部测试资料，生产强制独立部署内网 MinerU HTTP 服务）
+# MINERU_MODE=cloud                  # 省略时 dev 用 cloud，test 和 prod 用 local。prod 禁止 cloud。
 MINERU_LOCAL_BASE_URL=http://mineru:8000 # 独立部署内网 MinerU HTTP 服务地址（支持容器服务名/内网 IP）
 MINERU_LOCAL_API_KEY=                # 可选：内网 MinerU 鉴权令牌
 MINERU_LOCAL_AUTH_HEADER=Authorization # 可选：鉴权头名（Authorization 默认加 Bearer 前缀，其他头名直传）

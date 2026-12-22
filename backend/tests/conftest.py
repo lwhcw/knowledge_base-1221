@@ -1,13 +1,18 @@
-"""Phase 1 测试公共夹具，提供使用模拟存储的 HTTP 客户端。"""
+"""Phase 0 / Phase 1 测试入口，隔离开发配置并导出模拟存储客户端 phase1_api。"""
 
+import os
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi.testclient import TestClient
+
+# 应用导入时就会创建 Celery 配置，必须提前选用测试环境，避免离线测试依赖云端凭证。
+os.environ["APP_ENV"] = "test"
+
 from app.api.v1 import common_images
 from app.core import deps
 from app.core.config import Settings
 from app.main import create_app
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture
