@@ -39,8 +39,20 @@ from app.graph.state import QAState
 from app.providers.factory import ProviderFactory
 
 # 轻量规则辅助识别强实时与路线规划信号（当轻量 LLM 异常降级时兜底）
-_REALTIME_KEYWORDS = ("天气", "下雨", "气温", "今天开放", "今日开放", "临时闭园", "闭馆", "客流", "排队", "最新公告")
-_ROUTE_KEYWORDS = ("怎么去", "怎么走", "路线", "行程", "几日游", "换乘", "坐什么车", "打车多久", "耗时", "从哪坐车")
+_REALTIME_KEYWORDS = (
+    "天气", "下雨", "气温", "客流", "排队", "余票", "还有票", "票务余量",
+    "最新公告", "临时闭园", "临时闭馆", "临时调整", "提前闭馆", "暂停开放",
+)
+# 单问常规闭馆时间可查资料，询问特定时点的实际状态则需要核实。
+_LIVE_TIME = re.compile(r"现在|目前|当前|今天|今日|今晚|明天|明日|实时")
+_LIVE_STATUS = re.compile(r"开放|开门|闭馆|闭园|营业|停运|调整|有效|还能用|还能进|售罄")
+# “路线包含哪些景点”和“游览耗时”可由静态资料回答，避免单个名词强制触发联网。
+_ROUTE_REQUEST = re.compile(
+    r"怎么去|怎么走|几日游|换乘|坐什么车|从哪坐车|车程|交通耗时"
+    r"|(?:规划|安排|设计|推荐).{0,12}(?:路线|线路|行程|日游)"
+    r"|(?:路线|线路|行程).{0,6}(?:规划|安排|顺序)"
+    r"|(?:打车|开车|坐车|乘车|公交|地铁|高铁).{0,10}(?:耗时|多久|多长时间)"
+)
 
 
 @dataclass
@@ -59,8 +71,10 @@ class QAGraphDeps:
 def _heuristic_route(query: str, has_history: bool) -> dict[str, Any]:
     """当轻量 LLM 路由异常时的本地规则兜底，保证意图与路线识别不崩溃。"""
     q = query.strip()
-    is_realtime = any(kw in q for kw in _REALTIME_KEYWORDS)
-    needs_route = any(kw in q for kw in _ROUTE_KEYWORDS)
+    is_realtime = any(kw in q for kw in _REALTIME_KEYWORDS) or bool(
+        _LIVE_TIME.search(q) and _LIVE_STATUS.search(q)
+    )
+    needs_route = bool(_ROUTE_REQUEST.search(q))
     pronouns = ("那里", "那边", "它", "这个", "这家", "那个", "附近")
     need_rewrite = has_history and any(p in q for p in pronouns)
     return {
@@ -140,7 +154,7 @@ def make_qa_nodes(deps: QAGraphDeps) -> dict[str, Callable[[QAState], Awaitable[
             entities = fb["entities"]
 
         # 若问题明显包含路线/换乘关键词，确保 needs_route_search 为 True
-        if intent == "travel_qa" and not needs_route_search and any(kw in query for kw in _ROUTE_KEYWORDS):
+        if intent == "travel_qa" and not needs_route_search and _ROUTE_REQUEST.search(query):
             needs_route_search = True
 
         update: dict[str, Any] = {

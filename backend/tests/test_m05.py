@@ -16,7 +16,9 @@ from unittest.mock import MagicMock
 import pytest
 from pymilvus.client.search_result import Hit
 
+from app.core.config import Settings
 from app.core.security import build_b_context, build_c_context
+from app.graph.nodes import QAGraphDeps, _heuristic_route, make_qa_nodes
 from app.graph.retriever import (
     _extract_milvus_hits,
     build_milvus_filter_expr,
@@ -115,6 +117,44 @@ def _fake_milvus_returning(doc_id: int, version: int = 1, dense_score: float = 0
     ]
     client.search.return_value = hit
     return client
+
+
+@pytest.mark.parametrize(
+    ("query", "intent"),
+    [
+        ("博物馆旺季通常几点闭馆？", "travel_qa"),
+        ("活动期间的联票有哪些优惠条件？", "travel_qa"),
+        ("今天博物馆是否提前闭馆？", "realtime"),
+        ("博物馆通常几点闭馆，今天有调整吗？", "realtime"),
+        ("景区明天还有余票吗？", "realtime"),
+        ("联票优惠现在还有效吗？", "realtime"),
+        ("今晚夜市还营业吗？", "realtime"),
+        ("景区今天下雨吗？", "realtime"),
+    ],
+)
+def test_fallback_distinguishes_published_rules_from_live_status(query, intent):
+    """轻量模型不可用时仍区分常规规则与当前状态，混合问题保留实时保护。"""
+    assert _heuristic_route(query, has_history=False)["intent"] == intent
+
+
+@pytest.mark.parametrize(
+    ("query", "needs_route"),
+    [
+        ("环湖路线沿途包括哪些景点？", False),
+        ("古城步行游览耗时多久？", False),
+        ("请规划三天的行程", True),
+        ("去古城怎么换乘？", True),
+        ("从机场到酒店打车耗时多久？", True),
+    ],
+)
+async def test_route_search_requires_transport_or_planning(query, needs_route):
+    """轻量模型未请求路线补充时，只对明确的规划或交通需求补判。"""
+    deps = QAGraphDeps(
+        db=MagicMock(), providers=FakeProviderFactory(), settings=Settings(APP_ENV="test")
+    )
+    result = await make_qa_nodes(deps)["route_intent"]({"query": query})
+    assert result["needs_route_search"] is needs_route
+    assert _heuristic_route(query, has_history=False)["needs_route_search"] is needs_route
 
 
 @pytest.mark.parametrize(("score_field", "distance"), [("dense_score", 0.87), ("bm25_score", 8.2)])
