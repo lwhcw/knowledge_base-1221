@@ -21,6 +21,7 @@
 
 import asyncio
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -130,10 +131,13 @@ def _extract_milvus_hits(raw_result: Any, score_field: str) -> list[RetrievedChu
     first_batch = raw_result[0] if isinstance(raw_result, list) and raw_result else []
     chunks: list[RetrievedChunk] = []
     for hit in first_batch:
-        entity = hit.get("entity", hit) if isinstance(hit, dict) else {}
-        score = float(hit.get("distance", hit.get("score", 0.0))) if isinstance(hit, dict) else 0.0
+        # PyMilvus 2.5 的 Hit 实现 Mapping，限定为 dict 会丢失 MySQL 核验所需的文档信息。
+        if not isinstance(hit, Mapping):
+            continue
+        entity = hit.get("entity", hit)
+        score = float(hit.get("distance", hit.get("score", 0.0)))
         chunk: RetrievedChunk = {
-            "chunk_id": str(entity.get("chunk_id") or hit.get("id", "")),
+            "chunk_id": str(entity.get("chunk_id") or hit.get("chunk_id") or hit.get("id", "")),
             "doc_id": int(entity.get("doc_id", 0)),
             "version": int(entity.get("version", 1)),
             "visibility": str(entity.get("visibility", "public")),

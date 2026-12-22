@@ -14,9 +14,11 @@ from datetime import date, timedelta
 from unittest.mock import MagicMock
 
 import pytest
+from pymilvus.client.search_result import Hit
 
 from app.core.security import build_b_context, build_c_context
 from app.graph.retriever import (
+    _extract_milvus_hits,
     build_milvus_filter_expr,
     rerank_and_gate,
     verify_candidates_against_mysql,
@@ -113,6 +115,32 @@ def _fake_milvus_returning(doc_id: int, version: int = 1, dense_score: float = 0
     ]
     client.search.return_value = hit
     return client
+
+
+@pytest.mark.parametrize(("score_field", "distance"), [("dense_score", 0.87), ("bm25_score", 8.2)])
+def test_milvus_hit_preserves_chunk_and_score(score_field, distance):
+    """用真实 SDK Hit 验证双路检索均保留主键、核验字段、引用正文与原始分数。"""
+    hit = Hit(
+        {
+            "chunk_id": "18_v2_0",
+            "distance": distance,
+            "entity": {
+                "doc_id": 18,
+                "version": 2,
+                "visibility": "internal",
+                "content": "大理古城游览指南",
+                "image_keys": ["img_01"],
+            },
+        },
+        pk_name="chunk_id",
+    )
+
+    (chunk,) = _extract_milvus_hits([[hit]], score_field)
+    assert (chunk["doc_id"], chunk["version"], chunk["chunk_id"]) == (18, 2, "18_v2_0")
+    assert chunk["visibility"] == "internal"
+    assert chunk["content"] == "大理古城游览指南"
+    assert chunk["image_keys"] == ["img_01"]
+    assert chunk[score_field] == distance
 
 
 def test_milvus_filter_expr_exact_prefix_and_scope():
