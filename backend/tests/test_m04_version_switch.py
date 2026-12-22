@@ -273,6 +273,60 @@ async def test_exhausted_replacement_does_not_mark_current_document_failed(versi
         assert doc.minio_object_key == "17/v1/old.md"
 
 
+async def test_replace_version_parser_failure_keeps_v1_active(
+    version_db, monkeypatch
+):
+    """版本替换时若本地 MinerU 解析最终失败，仅标记 v2 失败且 v1 继续在线服务。"""
+    from app.core.config import get_settings
+    from app.ingestion import converter
+
+    factory, sessions = version_db
+    with sessions.begin() as db:
+        doc = db.get(KbDocument, 17)
+        doc.visibility = "internal"
+        v2 = db.get(KbDocumentVersion, 2)
+        v2.file_name = "secret_v2.pdf"
+        v2.minio_object_key = "17/v2/secret_v2.pdf"
+
+    monkeypatch.setenv("APP_ENV", "prod")
+    monkeypatch.setenv("MINERU_MODE", "local")
+    monkeypatch.setenv("MINERU_LOCAL_BASE_URL", "http://mineru:8000")
+    get_settings.cache_clear()
+    try:
+        monkeypatch.setattr(pipeline, "get_session_factory", lambda: factory)
+        lock = AsyncMock(owned=AsyncMock(return_value=True))
+
+        @asynccontextmanager
+        async def document_lock(_doc_id):
+            yield lock
+
+        monkeypatch.setattr(pipeline, "_document_lock", document_lock)
+        monkeypatch.setattr(
+            pipeline, "read_object_bytes", AsyncMock(return_value=b"%PDF-1.7\n%internal-v2")
+        )
+        monkeypatch.setattr(
+            converter.LocalMinerUAdapter,
+            "convert",
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("本地 MinerU 服务不可用")),
+        )
+        vector = AsyncMock()
+        graph = AsyncMock()
+        ingest = pipeline.IngestPipeline(vector, graph, AsyncMock())
+        monkeypatch.setattr(ingest.images, "discard_staged", AsyncMock())
+
+        with pytest.raises(RuntimeError, match="本地 MinerU 服务不可用"):
+            await ingest.run(17, 2, True, last_attempt=True, enqueue_cleanup=AsyncMock())
+
+        with sessions() as db:
+            doc = db.get(KbDocument, 17)
+            assert doc.current_version == 1 and doc.parse_status == "ready"
+            assert doc.minio_object_key == "17/v1/old.md"
+            assert db.get(KbDocumentVersion, 1).status == "active"
+            assert db.get(KbDocumentVersion, 2).status == "failed"
+    finally:
+        get_settings.cache_clear()
+
+
 def test_celery_retries_ingest_and_cleanup_independently(monkeypatch):
     """通过 Celery 本地执行确认收尾异常会发起重试，旧版清理使用独立队列。"""
     run = AsyncMock(side_effect=[ConnectionError(), {"status": "ready"}])

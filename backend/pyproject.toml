@@ -39,11 +39,8 @@ dependencies = [
     "mcp>=1.23.0,<2.0.0",
     "openai>=1.55.0,<4.0.0",
     "tzdata>=2024.1",
-    # Lightweight V1 Document -> Markdown Conversion (no heavy Docling/MinerU)
-    "markitdown>=0.0.1a3",
+    # Lightweight Document Conversion (MinerU via independent HTTP service; TXT->DOCX & image utils)
     "python-docx>=1.1.2",
-    "mammoth>=1.8.0",
-    "pymupdf4llm>=0.0.17",
     "Pillow>=11.3.0",
 ]
 

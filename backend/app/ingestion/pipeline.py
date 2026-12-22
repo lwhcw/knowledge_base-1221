@@ -189,8 +189,13 @@ class IngestPipeline:
         if len(raw) > MAX_FILE_BYTES:
             raise CorruptedFileError("归档原文件超过 50MB")
         file_ext = PurePosixPath(record.minio_object_key).suffix[1:].lower()
+        # 传入 MySQL 真实 visibility，强制 internal 文档仅允许内网 MinerU 解析、严禁上传云端
         converted = await asyncio.to_thread(
-            DocumentConverter.convert_with_assets, raw, file_ext, record.file_name
+            DocumentConverter.convert_with_assets,
+            raw,
+            file_ext,
+            record.file_name,
+            visibility=document.visibility,
         )
         markdown, image_count = (
             await self.images.process_markdown(

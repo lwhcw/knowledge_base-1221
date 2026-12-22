@@ -12,7 +12,9 @@
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -109,20 +111,26 @@ class Settings(BaseSettings):
     # 高置信命中直出阈值：达到该分值时跳过同步自校验，保障 TTFT <= 2.5s（红线 5）
     SELF_CHECK_SKIP_THRESHOLD: float = 0.75
 
-    # ---------- 文档转换与分块 ----------
-    # V1 默认 PDF 走云端 MinerU API v4（零本地显存/内存占用），未配 Token 或云端异常自动降级 PyMuPDF4LLM
-    PDF_PARSER: Literal["mineru", "pymupdf4llm", "docling"] = "mineru"
+    # ---------- 文档转换与分块（云端 MinerU API v4 + 独立部署内网 MinerU HTTP 服务） ----------
+    # 安全默认值 local：生产环境强制走独立部署的内网 MinerU 服务；开发环境可切为 cloud 解析公开文档
+    MINERU_MODE: Literal["cloud", "local"] = "local"
+    # 独立部署的内网 MinerU HTTP 服务基地址（支持容器服务名如 http://mineru:8000 或内网 IP）
+    MINERU_LOCAL_BASE_URL: str = "http://mineru:8000"
+    # 可选：内网 MinerU 鉴权令牌与请求头名（未开启鉴权可留空）
+    MINERU_LOCAL_API_KEY: str = ""
+    MINERU_LOCAL_AUTH_HEADER: str = "Authorization"
+    # 可选：本地 mineru-api 推理后端（如 pipeline / vlm-transformers）
+    MINERU_LOCAL_BACKEND: str = "pipeline"
+    # 云端 MinerU API v4 配置（仅 MINERU_MODE=cloud 时校验必填，local 模式无需云端 Token）
     MINERU_API_BASE_URL: str = "https://mineru.net/api/v4"
     MINERU_API_TOKEN: str = ""
-    MINERU_MODEL_VERSION: str = "vlm"  # 支持 vlm / pipeline / hybrid 等官方模型版本
+    MINERU_MODEL_VERSION: str = "vlm"  # 云端模型版本：vlm / pipeline
     MINERU_IS_OCR: bool = True         # 开启 OCR 以兼容扫描版价目表/导览 PDF
     MINERU_ENABLE_TABLE: bool = True   # 开启表格结构识别（门票/酒店/班车时刻表）
     MINERU_ENABLE_FORMULA: bool = False  # 旅游资料默认关闭公式识别，防止符号被误转为 LaTeX
     MINERU_LANGUAGE: str = "ch"        # 文档主语言（ch / en / auto）
     MINERU_POLL_INTERVAL_SECONDS: int = 3
     MINERU_TIMEOUT_SECONDS: int = 180
-    # 是否允许将 internal 内部文档 PDF 发往云端 MinerU（false 时内部文档强制走本地 PyMuPDF4LLM 不出内网）
-    MINERU_ALLOW_INTERNAL: bool = False
     INGEST_CHUNK_SIZE: int = 700
     INGEST_CHUNK_OVERLAP: int = 100
     INGEST_MAX_TABLE_CHARS: int = 3000
@@ -142,6 +150,36 @@ class Settings(BaseSettings):
     # ---------- 限流 ----------
     RATE_LIMIT_C_QA_PER_MIN: int = 20
     RATE_LIMIT_C_WEB_PER_MIN: int = 5
+
+    @model_validator(mode="after")
+    def _validate_mineru_settings(self) -> "Settings":
+        """按运行环境与 MINERU_MODE 校验 MinerU 必需配置。
+
+        规则：
+            1. 生产环境（`APP_ENV=prod`）强制使用 `MINERU_MODE=local`，禁止启用云端模式。
+            2. `local` 模式必须配置合法 HTTP/HTTPS `MINERU_LOCAL_BASE_URL`，无需云端 Token。
+            3. `cloud` 模式必须配置合法 `MINERU_API_BASE_URL` 与非空 `MINERU_API_TOKEN`。
+        """
+        if self.APP_ENV == "prod" and self.MINERU_MODE != "local":
+            raise ValueError(
+                "生产环境 (APP_ENV=prod) 强制要求 MINERU_MODE=local，禁止使用云端解析"
+            )
+
+        if self.MINERU_MODE == "local":
+            parsed_local = urlsplit(self.MINERU_LOCAL_BASE_URL.strip())
+            if parsed_local.scheme not in {"http", "https"} or not parsed_local.netloc:
+                raise ValueError(
+                    "MINERU_MODE=local 时必须配置合法的 HTTP/HTTPS MINERU_LOCAL_BASE_URL"
+                )
+        else:
+            parsed_cloud = urlsplit(self.MINERU_API_BASE_URL.strip())
+            if parsed_cloud.scheme not in {"http", "https"} or not parsed_cloud.netloc:
+                raise ValueError(
+                    "MINERU_MODE=cloud 时必须配置合法的 HTTP/HTTPS MINERU_API_BASE_URL"
+                )
+            if not self.MINERU_API_TOKEN.strip():
+                raise ValueError("MINERU_MODE=cloud 时必须配置非空的 MINERU_API_TOKEN")
+        return self
 
     @property
     def expected_milvus_description(self) -> str:

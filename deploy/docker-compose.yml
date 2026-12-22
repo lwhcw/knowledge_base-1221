@@ -173,6 +173,7 @@ services:
     env_file:
       - path: .env
         required: false
+    # 通过 .env 的 MINERU_LOCAL_BASE_URL 连接独立部署的内网 MinerU HTTP 服务（容器服务名或内网地址）
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -208,6 +209,7 @@ services:
     env_file:
       - path: .env
         required: false
+    # 通过 .env 的 MINERU_LOCAL_BASE_URL 连接独立部署的内网 MinerU HTTP 服务（容器服务名或内网地址）
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command: ["celery", "-A", "app.tasks.celery_app:celery_app", "worker", "-Q", "ingest_queue", "--concurrency=2", "--loglevel=info"]

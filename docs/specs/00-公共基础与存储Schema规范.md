@@ -211,10 +211,15 @@ RERANK_THRESHOLD=0.35
 RERANK_FALLBACK_DENSE_THRESHOLD=0.60 # D5：Reranker 异常降级时主路稠密余弦命中门槛（禁止写死 0.50）
 SELF_CHECK_SKIP_THRESHOLD=0.75       # 高置信度跳过同步自校验阈值
 
-# 文档转换与分块（PDF、DOCX、TXT 统一使用云端 MinerU API v4）
+# 文档转换与分块（PDF、DOCX、TXT 统一使用 MinerU：开发可选云端 v4，生产强制独立部署内网 MinerU HTTP 服务）
+MINERU_MODE=local                    # local（安全默认，生产强制）| cloud（仅限 dev/test 公开文档）
+MINERU_LOCAL_BASE_URL=http://mineru:8000 # 独立部署内网 MinerU HTTP 服务地址（支持容器服务名/内网 IP）
+MINERU_LOCAL_API_KEY=                # 可选：内网 MinerU 鉴权令牌
+MINERU_LOCAL_AUTH_HEADER=Authorization # 可选：鉴权头名（Authorization 默认加 Bearer 前缀，其他头名直传）
+MINERU_LOCAL_BACKEND=pipeline        # 可选：本地 mineru-api 推理后端（pipeline / vlm-transformers 等）
 MINERU_API_BASE_URL=https://mineru.net/api/v4
-MINERU_API_TOKEN=                    # 云端解析必填
-MINERU_MODEL_VERSION=vlm             # vlm | pipeline
+MINERU_API_TOKEN=                    # 仅 MINERU_MODE=cloud 必填；local 模式无需配置
+MINERU_MODEL_VERSION=vlm             # 云端模型版本：vlm | pipeline
 MINERU_IS_OCR=true                   # 兼容扫描件 PDF
 MINERU_ENABLE_TABLE=true             # 开启表格识别
 MINERU_ENABLE_FORMULA=false          # 旅游文档关闭公式识别，防误转 LaTeX
