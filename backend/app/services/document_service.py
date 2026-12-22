@@ -75,9 +75,9 @@ from app.schemas.document import (
 from app.services.audit_service import AuditService
 from app.services.metadata_sync_service import MetadataSyncService, bump_qa_cache_epoch
 from app.tasks.ingest_tasks import (
-    delete_document_assets_task,
-    ingest_document_task,
-    sync_metadata_task,
+    dispatch_delete_assets_task,
+    dispatch_ingest_task,
+    dispatch_sync_metadata_task,
 )
 
 _SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -641,13 +641,9 @@ class DocumentService:
             return "synced"
         except Exception as error:  # noqa: BLE001 - 同步失败时平滑降级到异步补偿队列
             logger.bind(doc_id=doc.id, error_type=type(error).__name__).warning(
-                "元数据实时同步失败，转入 maintenance_queue 异步补偿"
+                "元数据实时同步失败，转入异步补偿通道"
             )
-            await asyncio.to_thread(
-                sync_metadata_task.apply_async,
-                (doc.id, doc.current_version, {}, trace_id),
-                queue="maintenance_queue",
-            )
+            await dispatch_sync_metadata_task(doc.id, doc.current_version, {}, trace_id)
             return "pending_compensation"
 
     async def retry_ingest(
@@ -773,29 +769,20 @@ class DocumentService:
                 "软删除快速禁用索引超时，交由 delete_document_assets_task 异步清理"
             )
 
-        await asyncio.to_thread(
-            delete_document_assets_task.apply_async,
-            (doc_id, trace_id),
-            queue="maintenance_queue",
-        )
+        await dispatch_delete_assets_task(doc_id, trace_id)
 
     async def _dispatch_ingest(
         self, doc_id: int, version: int, is_replace: bool, trace_id: str
     ) -> str:
-        """提交流水后派发入库任务，返回 Celery ID，派发失败时登记目标版本状态。"""
+        """提交流水后派发入库任务（支持 Celery 队列与本地进程内双模式），失败时登记目标版本状态。"""
         try:
-            task = await asyncio.to_thread(
-                ingest_document_task.apply_async,
-                (doc_id, version, is_replace, trace_id),
-                queue="ingest_queue",
-            )
+            return await dispatch_ingest_task(doc_id, version, is_replace, trace_id)
         except Exception as error:  # noqa: BLE001 - 派发边界统一登记失败，避免任务长期停在 pending
             await self._mark_dispatch_failed(doc_id, version)
             logger.bind(doc_id=doc_id, version=version, error_type=type(error).__name__).error(
                 "无法确认入库任务已派发"
             )
             raise BusinessError(ErrorCode.INTERNAL_ERROR, "入库任务派发失败") from None
-        return task.id
 
     async def _cleanup_uncommitted_upload(self, doc_id: int, key: str, *, version: int = 1) -> None:
         """只在独立会话确认 MySQL 未提交时删除原文件，避免误删已提交记录的对象。"""

@@ -2,6 +2,8 @@
 
 import asyncio
 import math
+from pathlib import Path
+from threading import Lock
 from time import perf_counter
 
 import httpx
@@ -114,3 +116,102 @@ class OpenAICompatEmbeddingModel(EmbeddingModel):
         except UpstreamModelError:
             return False
         return True
+
+
+class LocalInProcessEmbeddingModel(EmbeddingModel):
+    """本机进程内离线加载 BGE-M3 权重的稠密向量适配器（免单独启动 8001 HTTP 服务）。
+
+    采用懒加载单例 + `threading.Lock` + `asyncio.to_thread`，不阻塞 FastAPI 事件循环；
+    仅输出 L2 归一化后的 1024 维稠密向量，严格遵守 Milvus 2.5+ 原生中文 BM25 契约（红线 2）。
+    """
+
+    def __init__(self, settings):
+        self.settings = settings
+        self._model = None
+        self._load_lock = Lock()
+        self._encode_lock = Lock()
+
+    def _ensure_model(self):
+        """线程安全地从本地磁盘离线懒加载 SentenceTransformer 模型。"""
+        if self._model is not None:
+            return self._model
+        with self._load_lock:
+            if self._model is not None:
+                return self._model
+            model_dir = Path(self.settings.EMBED_LOCAL_MODEL_PATH or "")
+            if not model_dir.is_dir():
+                raise ValueError(f"本地向量模型目录不存在: {model_dir}")
+            import torch
+            from sentence_transformers import SentenceTransformer
+
+            device = self.settings.EMBED_LOCAL_DEVICE
+            if device == "auto":
+                device = "cuda" if torch.cuda.is_available() else "cpu"
+            logger.info("正在进程内加载本地 BGE-M3 模型: {} (device={})", model_dir, device)
+            self._model = SentenceTransformer(
+                str(model_dir.resolve()),
+                device=device,
+                local_files_only=True,
+                trust_remote_code=False,
+                model_kwargs={"torch_dtype": torch.float16} if device == "cuda" else {},
+            )
+            return self._model
+
+    def _encode_sync(self, texts: list[str]) -> list[list[float]]:
+        """在独立线程中执行同步编码与维度/数值校验。"""
+        model = self._ensure_model()
+        truncated = [text[:6000] for text in texts]
+        with self._encode_lock:
+            raw = model.encode(
+                truncated,
+                normalize_embeddings=True,
+                show_progress_bar=False,
+                batch_size=32,
+            )
+        vectors = [[float(v) for v in row] for row in raw.tolist()]
+        if any(
+            len(vec) != self.settings.EMBED_DIM
+            or not all(math.isfinite(val) for val in vec)
+            for vec in vectors
+        ):
+            raise ValueError("本地向量维度或数值不合法")
+        return vectors
+
+    async def _run_encode(self, texts: list[str]) -> list[list[float]]:
+        """异步调度本地编码并记录结构化耗时日志。"""
+        start = perf_counter()
+        status = "error"
+        try:
+            vectors = await asyncio.to_thread(self._encode_sync, texts)
+            status = "ok"
+            return vectors
+        except Exception as exc:
+            logger.warning("进程内 BGE-M3 编码失败: {}: {}", type(exc).__name__, str(exc)[:200])
+            raise UpstreamModelError() from None
+        finally:
+            logger.bind(
+                provider="local_inprocess",
+                model=self.settings.EMBED_MODEL,
+                latency_ms=int((perf_counter() - start) * 1000),
+                status=status,
+                token_usage=None,
+            ).info("Embedding 调用")
+
+    async def aembed_texts(self, texts: list[str]) -> list[list[float]]:
+        """批量生成离线文档切片稠密向量。"""
+        if not texts:
+            return []
+        return await self._run_encode(texts)
+
+    async def aembed_query(self, text: str) -> list[float]:
+        """生成单条查询稠密向量。"""
+        vectors = await self._run_encode([text])
+        return vectors[0]
+
+    async def health_check(self) -> bool:
+        """校验本地模型目录存在且可正常输出期望维度向量。"""
+        try:
+            await self.aembed_query("ping")
+            return True
+        except UpstreamModelError:
+            return False

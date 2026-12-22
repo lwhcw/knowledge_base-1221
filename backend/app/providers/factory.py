@@ -10,7 +10,7 @@ from openai import AsyncOpenAI
 from app.core.config import get_settings
 from app.db.milvus import ensure_milvus_collection
 from app.providers.base import ChatModel, EmbeddingModel, RerankModel, WebSearchTool
-from app.providers.embedding import OpenAICompatEmbeddingModel
+from app.providers.embedding import LocalInProcessEmbeddingModel, OpenAICompatEmbeddingModel
 from app.providers.llm import OpenAICompatChatModel
 from app.providers.mcp_search import FallbackWebSearchTool, McpWebSearchTool
 from app.providers.rerank import (
@@ -38,7 +38,11 @@ class ProviderFactory:
                 ("kg", settings.LLM_KG_MODEL, settings.LLM_KG_TIMEOUT_SECONDS),
             )
         }
-        self._embed = OpenAICompatEmbeddingModel(self._http, settings)
+        self._embed = (
+            LocalInProcessEmbeddingModel(settings)
+            if settings.EMBED_PROVIDER == "local_inprocess"
+            else OpenAICompatEmbeddingModel(self._http, settings)
+        )
         provider = (
             DashScopeRerankProvider
             if settings.RERANK_PROVIDER == "dashscope"

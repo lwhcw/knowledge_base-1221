@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     CELERY_BROKER_URL: str = "redis://localhost:6379/1"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
+    # 异步任务派发模式：生产推荐 celery（双队列持久化）；本机开发可设 local_inprocess 免启动独立 Worker
+    TASK_DISPATCH_MODE: Literal["celery", "local_inprocess"] = "celery"
 
     # ---------- 模型适配层 ----------
     LLM_BASE_URL: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -83,10 +85,12 @@ class Settings(BaseSettings):
     LLM_LIGHT_TIMEOUT_SECONDS: int = 15
     LLM_KG_TIMEOUT_SECONDS: int = 90
 
-    EMBED_PROVIDER: Literal["openai_compat"] = "openai_compat"
+    EMBED_PROVIDER: Literal["openai_compat", "local_inprocess"] = "openai_compat"
     EMBED_BASE_URL: str = "http://localhost:8001/v1"
     EMBED_API_KEY: str = "local"
     EMBED_MODEL: str = "BAAI/bge-m3"
+    EMBED_LOCAL_MODEL_PATH: str = ""
+    EMBED_LOCAL_DEVICE: Literal["auto", "cuda", "cpu"] = "auto"
     EMBED_VERSION: str = "v1.0"
     EMBED_DIM: int = 1024
     EMBED_QUERY_TIMEOUT_SECONDS: int = 10
