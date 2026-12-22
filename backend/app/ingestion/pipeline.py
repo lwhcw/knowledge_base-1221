@@ -24,7 +24,7 @@ from app.ingestion.converter import (
 )
 from app.ingestion.graph_writer import GraphWriter
 from app.ingestion.image_processor import ImageProcessor
-from app.ingestion.kg_extractor import KGExtractor
+from app.ingestion.kg_extractor import KGExtractionError, KGExtractor
 from app.ingestion.vector_writer import DocIndexMeta, VectorWriter
 from app.models.dictionary import DictDestination
 from app.models.document import KbDocument, KbDocumentImage, KbDocumentVersion
@@ -224,7 +224,20 @@ class IngestPipeline:
         kg = await self.extractor.extract_and_normalize(
             chunks, document.destination_path, destinations
         )
+        # 严格双路入库完整性校验：所有图谱批次必须全部成功；正常空图谱（批次全成功且结果为空）允许通过。
+        if kg.succeeded_batches != kg.total_batches:
+            raise KGExtractionError(
+                f"图谱抽取未全部完成（成功 {kg.succeeded_batches}/{kg.total_batches} 批）",
+                batch_index=kg.succeeded_batches + 1,
+                total_batches=kg.total_batches,
+                succeeded_batches=kg.succeeded_batches,
+                error_type="IncompleteKGExtraction",
+            )
         edge_count = await self.graph.upsert_kg(kg, meta, initial_enabled=False)
+        if edge_count != len(kg.relations):
+            raise RuntimeError(
+                f"Neo4j 写入关系数量不匹配（预期 {len(kg.relations)}，实际 {edge_count}）"
+            )
         async with self.sessions.begin() as db:
             current, target = await self._load(db, doc_id, version)
             if (
@@ -307,11 +320,12 @@ class IngestPipeline:
                     "暂存图片回收未确认"
                 )
             if terminal:
+                # 仅记录结构化错误类型，避免将文档正文或模型/存储密钥输出到日志。
                 logger.bind(
                     doc_id=doc_id,
                     version=version,
                     error_type=type(error).__name__,
-                ).error("文档入库最终失败: {}", error)
+                ).error("文档入库最终失败")
                 # 对齐 AGENTS.md 与 M03 §5.3：解析最终失败时向 B 端统一展示固定文案，真实原因留存任务日志
                 message = UPLOAD_FORMAT_ERROR_MSG
                 record.status = "failed"

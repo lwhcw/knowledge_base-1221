@@ -269,6 +269,7 @@ async def _run_local_ingest(
                     logger.bind(
                         status=result.status,
                         chunk_count=result.chunk_count,
+                        entity_count=result.entity_count,
                         image_count=result.image_count,
                     ).info("进程内文档入库完成")
                     return
@@ -280,13 +281,13 @@ async def _run_local_ingest(
                     await asyncio.sleep(5)
                 except TERMINAL_ERRORS as error:
                     logger.bind(error_type=type(error).__name__).warning(
-                        f"文档格式不可重试，已终止进程内入库：{error}"
+                        "文档格式不可重试，已终止进程内入库"
                     )
                     return
                 except Exception as error:  # noqa: BLE001 - 后台协程兜底捕获，防止未处理异常刷屏
-                    logger.bind(error_type=type(error).__name__).error(
-                        f"进程内文档入库异常：{error}"
-                    )
+                    # pipeline.run(last_attempt=True) 已在提交前完成暂存回滚并标记目标版本 failed；
+                    # 日志仅记录错误类型，避免泄露文档正文或模型密钥。
+                    logger.bind(error_type=type(error).__name__).error("进程内文档入库失败")
                     return
 
 
